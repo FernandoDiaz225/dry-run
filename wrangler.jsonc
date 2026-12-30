@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dry-run",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // A missing file must be a 404. Sending index.html in its place left a blank page while a new version went live.
+    "not_found_handling": "none",
+    "run_worker_first": ["/api/*"]
+  },
+  // "npm run setup:sync" creates the database and fills in database_id. The id is not a secret.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "dry-run" }
+  ],
+  // At most 120 sync requests a minute from one address.
+  "ratelimits": [
+    { "name": "LIMIT", "namespace_id": "1002", "simple": { "limit": 120, "period": 60 } }
+  ]
+}

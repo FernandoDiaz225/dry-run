@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Dry Run</title>
+    <meta name="claude:search" content="Study game for the CodePath TIP102 data structures and algorithms course. Rounds of 7 questions with no typing: say what Python code prints, find the bug, put lines in order, and name the Big O. Eleven units from Python basics to dynamic programming, with hints, trace tables, high scores and progress by concept. Phone app layout, teal and coral, light and dark mode." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <script>
+      // If the app does not start, for example while a new version is going live, reload. The third try also throws
+      // away the offline copy of the app, in case that is what is broken. Progress is stored apart and is not touched.
+      {
+        let tries = 0
+        try { tries = Number(sessionStorage.getItem('reloads')) || 0 } catch {}
+        const remember = (n) => { try { sessionStorage.setItem('reloads', n); return true } catch { return false } }
+        let handled = false
+        const recover = () => {
+          if (handled) return
+          handled = true
+          if (tries < 3 && remember(tries + 1)) return setTimeout(async () => {
+            if (tries === 2 && navigator.onLine) {
+              try {
+                for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister()
+                for (const name of await caches.keys()) await caches.delete(name)
+              } catch {}
+            }
+            location.reload()
+          }, 1000 * (tries + 1))
+          remember(0)
+          const show = () => { document.getElementById('root').innerHTML = '<p style="padding:24px;font:18px/1.5 system-ui">The app could not load. Check your internet, then refresh this page. Your progress is safe.</p>' }
+          document.body ? show() : addEventListener('DOMContentLoaded', show)
+        }
+        addEventListener('error', (e) => { if (e.target instanceof HTMLScriptElement) recover() }, true)
+        addEventListener('vite:preloadError', (e) => { e.preventDefault(); recover() })
+        let started = false
+        addEventListener('app-ready', () => { started = true; remember(0) })
+        addEventListener('load', () => setTimeout(() => { if (!started) recover() }, 10000))
+      }
+    </script>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#ffffff" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

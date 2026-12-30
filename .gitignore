@@ -1,0 +1,7 @@
+node_modules
+dist
+dist-preview
+.wrangler
+test-results
+__pycache__
+playwright-report
