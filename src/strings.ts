@@ -1,7 +1,7 @@
 /** Every word of the interface. To add a language, make a second object of type Strings. */
 export const T = {
   appName: 'Dry Run',
-  tabPlay: 'Play', tabProgress: 'Progress', tabCode: 'Code it',
+  tabPlay: 'Play', tabProgress: 'Progress', tabReview: 'Review',
   settings: 'Settings', close: 'Close', back: 'Back to units',
 
   startTitle: '7 questions, no typing',
@@ -10,7 +10,7 @@ export const T = {
   leftOff: 'Where you left off',
   questionOf: (n: number, total: number) => `Question ${n} of ${total}`,
   resume: 'Resume', discard: 'Discard round', discarded: 'Round discarded',
-  units: 'Units',
+  units: 'Units', course: 'Course', interview: 'Interview',
   best: (score: number, time: string) => `Best ${score} of 14 in ${time}`,
   notPlayed: 'Not played yet', locked: 'Locked',
   unlockHow: (unit: string) => `Score 10 or more in two ${unit} rounds to open this one. You can also open every unit in Settings.`,
@@ -25,7 +25,6 @@ export const T = {
   correct: 'Correct', yourPick: 'Your pick',
   right: 'Right', wrong: 'Not this time', points: (n: number) => (n === 1 ? '1 point' : `${n} points`),
   fixedLine: 'Fixed line', oneRightOrder: 'An order that works', trace: 'Each time Python reaches the loop',
-  clockStopped: 'The clock is stopped while you read.',
 
   cells: (scores: string) => `Scores so far: ${scores}`,
   cellRight: 'right', cellHint: 'right with a hint', cellMiss: 'missed', cellTodo: 'not answered',
@@ -33,7 +32,7 @@ export const T = {
   outOf14: 'out of 14',
   newBest: 'New high score', bestToBeat: (score: number, time: string) => `High score to beat: ${score} in ${time}`,
   finishedIn: (t: string) => `Finished in ${t}`,
-  missed: 'Work on these', missedText: 'They come back in later rounds and are on your Code it list.',
+  missed: 'Work on these', missedText: 'They come back in later rounds. Read them again in Review.',
   cleanRound: 'Every answer was right with no hint.',
   playAgain: 'Play again', toUnits: 'Back to units',
 
@@ -48,16 +47,26 @@ export const T = {
   statusMastered: 'Right with no hint in two rounds.',
   statusUntested: 'You have not seen this one yet.',
 
-  codeItWhat: 'Reading code is half of it. These are the concepts you missed, oldest first. Practice them by writing code.',
-  codeItNone: 'Nothing to work on right now. Concepts you miss in a round show up here.',
-  askTitle: 'Ask Claude for a coding round', askText: 'Paste this in a chat in your TIP 102 project.', askCopy: 'Copy message',
-  askMessage: (list: string) => `Give me a coding quiz round on the concepts I missed in Dry Run, oldest miss first:\n${list}\nFollow quiz-prompt and quiz-scoreboard in this project.`,
-  copied: 'Copied', copyFailed: 'Could not copy', copyByHand: 'Could not copy. Press and hold the message to select it.',
+  reviewWhat: 'Your misses come first, then older concepts just before they fade: after 1 day, then 3, 7, 21 and 60.',
+  reviewNone: 'Nothing to review yet. Play a round first.',
+  reviewRound: 'Review round', startReview: 'Start review', resumeFirst: 'Resume your round first',
+  reviewCount: (missed: number, due: number) => `${missed} missed, ${due} due today. Questions from every unit you played.`,
+  answerIs: 'Answer:', wrongLine: 'Wrong line',
+
+  pomodoro: 'Pomodoro', off: 'Off', minutes: (n: number) => `${n} min`,
+  pomodoroText: 'Play rounds of 7 until the time is up, then take a 5 minute break. It never cuts a round short.',
+  focusLeft: (min: number) => `${min} min to break`, focusOver: 'Break after this round',
+  focusSoFar: (min: number, of: number) => `${min} of ${of} minutes of this Pomodoro`,
+  focusDoneText: (min: number) => `That was ${min} minutes of focus. Time for a break.`,
+  takeBreak: 'Take a 5 minute break', breakTitle: 'Break', breakText: 'Look away from the screen and move a little.',
+  breakOver: 'Break is over', breakOverText: 'Ready for the next Pomodoro?', skipBreak: 'Skip break', backToIt: 'Back to it',
+
+  copied: 'Copied', copyFailed: 'Could not copy',
 
   appearance: 'Appearance', auto: 'Auto', light: 'Light', dark: 'Dark',
   textSize: 'Text size', sizeNormal: 'Normal', sizeLarge: 'Large', sizeLargest: 'Largest',
   font: 'Reading font', fontStandard: 'Standard', fontEasy: 'Easy to read',
-  unlockAll: 'Open every unit', unlockAllText: 'Skip the two-round rule.',
+  unlockAll: 'Open every unit', unlockAllText: 'Skip the two-round rule for course units.',
   more: 'More',
   backup: 'Save a backup', backupText: 'Keep a file with a copy of your progress.', backupSaved: 'Backup saved',
   restore: 'Load a backup', restoreText: 'Replaces the progress on this phone.', restored: 'Backup loaded', restoreBad: 'That file is not a Dry Run backup.',

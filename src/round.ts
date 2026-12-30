@@ -5,7 +5,10 @@ export const ROUND_QUESTIONS = 7
 
 export type Score = 0 | 1 | 2
 /** One scored answer: the score and the number of the round it came from. */
-export interface Attempt { s: Score; r: number }
+export interface Attempt { s: Score; r: number; /** When, in milliseconds. */ at?: number }
+
+/** The level number of a review round, which takes concepts from everywhere. */
+export const REVIEW = 0
 
 export interface Round {
   level: number
@@ -121,19 +124,44 @@ export function pickQuestion(questions: readonly Question[], asked: readonly str
   return shuffle(least(questions.filter((q) => q.family === family), (q) => asked.filter((id) => id === q.id).length), random)[0]!
 }
 
-/** Seven questions, easier ones first. */
-export function newRound(bank: readonly Question[], level: number, openLevels: readonly number[], h: History, random = Math.random): Round {
+const DAY = 86_400_000
+/** Days until a concept is due again: 1 after the first clean answer, then 3, 7, 21 and 60. A miss is due right away. */
+const GAPS = [0, 1, 3, 7, 21, 60]
+
+/** When a concept should come back. Each clean answer in a row makes the wait longer. */
+export function dueAt(attempts: readonly Attempt[]) {
+  const clean = attempts.length - 1 - attempts.findLastIndex((a) => a.s < 2)
+  return (attempts.at(-1)?.at ?? 0) + GAPS[Math.min(clean, GAPS.length - 1)]! * DAY
+}
+
+/** Everything played so far, in the order it should be reviewed: misses first, oldest first, then by due date. */
+export function reviewOrder(concepts: History['concepts'], now: number) {
+  const missed = toPractice(concepts)
+  const rest = Object.keys(concepts).filter((key) => !missed.includes(key)).sort((a, b) => dueAt(concepts[a]!) - dueAt(concepts[b]!))
+  return { missed, due: rest.filter((key) => dueAt(concepts[key]!) <= now), later: rest.filter((key) => dueAt(concepts[key]!) > now) }
+}
+
+/** Seven questions, easier ones first. A round gets one "put the lines in order" when a concept has one to spare. */
+export function newRound(bank: readonly Question[], level: number, openLevels: readonly number[], h: History, now = Date.now(), random = Math.random): Round {
   const groups = groupByConcept(bank)
-  const chosen = shuffle(pickConcepts(bank, level, openLevels, h, random), random)
-    .map((key) => pickQuestion(groups.get(key)!, h.asked[key], random))
-    .toSorted((a, b) => a.difficulty - b.difficulty)
+  const { missed, due, later } = reviewOrder(h.concepts, now)
+  const keys = level === REVIEW
+    ? [...missed, ...due, ...later].filter((key) => groups.has(key)).slice(0, ROUND_QUESTIONS)
+    : pickConcepts(bank, level, openLevels, h, random)
+  const picked = shuffle(keys, random).map((key) => pickQuestion(groups.get(key)!, h.asked[key], random))
+  if (!picked.some((q) => q.kind === 'order')) {
+    const fresh = (q: Question) => q.kind === 'order' && !h.asked[keyOf(q)]?.includes(q.id)
+    const at = picked.findIndex((q) => groups.get(keyOf(q))!.some(fresh))
+    if (at >= 0) picked[at] = groups.get(keyOf(picked[at]!))!.find(fresh)!
+  }
+  const chosen = picked.toSorted((a, b) => a.difficulty - b.difficulty)
   return {
     level, ids: chosen.map((q) => q.id), optionOrder: chosen.map(() => shuffle([0, 1, 2, 3], random)),
     index: 0, picked: [], hint: false, checked: false, scores: [], elapsedMs: 0, paused: false,
   }
 }
 
-/** Concepts whose last answer was a miss or needed a hint, oldest first. These are the ones to practice by writing code. */
+/** Concepts whose last answer was a miss or needed a hint, oldest first. */
 export const toPractice = (concepts: History['concepts']) =>
   Object.keys(concepts).filter((key) => conceptStatus(concepts[key]) === 'needsWork').sort((a, b) => concepts[a]!.at(-1)!.r - concepts[b]!.at(-1)!.r)
 

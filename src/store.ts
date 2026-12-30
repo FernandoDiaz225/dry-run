@@ -1,16 +1,25 @@
 import { createContext, useContext } from 'react'
+import { LEVELS } from './bank'
 import type { Question } from './bank/schema'
 import { type Derived, type Progress, type RoundLog, merge, progressSchema, replay, same } from './progress'
 import { type Best, type Round, type Score, beats, isComplete, isRight, keyOf, scoreAnswer, total } from './round'
 import type { Sync } from './sync'
 import type { ThemeChoice } from './theme'
 
-export type Tab = 'play' | 'progress' | 'code'
+export type Tab = 'play' | 'progress' | 'review'
+export type Track = 'course' | 'interview'
+/** One Pomodoro: minutes of focus made of rounds of 7, then a break. */
+export interface Focus { ms: number; /** When it last ran. */ at: number; /** While on a break: when the break ends. */ breakUntil: number }
+export const BREAK_MS = 5 * 60_000
+/** A Pomodoro left alone this long starts over. */
+const STALE_MS = 60 * 60_000
 export interface Result { level: number; ids: string[]; scores: Score[]; ms: number; isBest: boolean; best: Best }
-export interface Settings { theme: ThemeChoice; size: 'normal' | 'large' | 'largest'; font: 'standard' | 'easy'; unlockAll: boolean }
+export interface Settings { theme: ThemeChoice; size: 'normal' | 'large' | 'largest'; font: 'standard' | 'easy'; unlockAll: boolean; /** Minutes of focus. 0 is off. */ pomodoro: 0 | 10 | 20 | 25 }
 /** concepts, asked, rounds, best and goodRounds are always worked out from the log. */
 export interface State extends Derived {
   tab: Tab
+  track: Track
+  focus: Focus
   view: 'home' | 'round' | 'result'
   round: Round | null
   result: Result | null
@@ -23,8 +32,8 @@ export interface State extends Derived {
 }
 
 export const INITIAL: State = {
-  tab: 'play', view: 'home', round: null, result: null, log: [], erasedAt: 0, ...replay([]), search: '', filter: 'all',
-  settings: { theme: 'auto', size: 'normal', font: 'standard', unlockAll: false },
+  tab: 'play', track: 'course', focus: { ms: 0, at: 0, breakUntil: 0 }, view: 'home', round: null, result: null, log: [], erasedAt: 0, ...replay([]), search: '', filter: 'all',
+  settings: { theme: 'auto', size: 'normal', font: 'standard', unlockAll: false, pomodoro: 20 },
 }
 
 export type Action =
@@ -38,7 +47,9 @@ export type Action =
   | { do: 'check'; question: Question }
   | { do: 'next'; questions: Question[]; id: string; at: number }
   | { do: 'merge'; progress: Progress }
-  | { do: 'tick'; ms: number }
+  | { do: 'tick'; ms: number; at: number }
+  | { do: 'track'; track: Track }
+  | { do: 'break'; until: number }
   | { do: 'find'; search?: string; filter?: State['filter'] }
   | { do: 'set'; change: Partial<Settings> }
   | { do: 'restore'; state: State }
@@ -61,7 +72,7 @@ export function reduce(s: State, a: Action): State {
       const merged = merge(progressOf(s), a.progress)
       return same(merged, progressOf(s)) ? s : { ...s, ...merged, ...replay(merged.log) }
     }
-    case 'start': return { ...s, tab: 'play', view: 'round', round: a.round, result: null }
+    case 'start': return { ...s, focus: { ...s.focus, breakUntil: 0 }, tab: 'play', view: 'round', round: a.round, result: null }
     case 'pick': return r?.checked ? s : patch(s, { picked: [a.at] })
     case 'place':
       if (!r || r.checked) return s
@@ -82,20 +93,33 @@ export function reduce(s: State, a: Action): State {
         result: { level: r.level, ids: r.ids, scores: r.scores, ms: mine.ms, isBest, best },
       }
     }
-    case 'tick': return r && !r.paused && !r.checked ? patch(s, { elapsedMs: r.elapsedMs + a.ms }) : s
+    case 'tick': {
+      if (!r || r.paused) return s
+      // Reading the answer is study time too, so the Pomodoro runs on while the round's clock is stopped.
+      const focus = { ...s.focus, ms: (a.at - s.focus.at > STALE_MS ? 0 : s.focus.ms) + a.ms, at: a.at }
+      return patch({ ...s, focus }, r.checked ? {} : { elapsedMs: r.elapsedMs + a.ms })
+    }
+    case 'track': return { ...s, track: a.track }
+    // until 0 skips or ends the break.
+    case 'break': return { ...s, view: 'home', focus: { ms: 0, at: 0, breakUntil: a.until } }
     case 'find': return { ...s, search: a.search ?? s.search, filter: a.filter ?? s.filter }
     case 'set': return { ...s, settings: { ...s.settings, ...a.change } }
     case 'restore': return a.state
   }
 }
 
-export const isOpen = (s: State, level: number) => level === 1 || s.settings.unlockAll || (s.goodRounds[level - 1] ?? 0) >= 2
+/** Interview sets are always open. Course units open one after another. */
+export const isOpen = (s: State, level: number) => level === 1 || LEVELS[level - 1]?.track === 'interview' || s.settings.unlockAll || (s.goodRounds[level - 1] ?? 0) >= 2
+
+export const focusDone = (s: State) => s.settings.pomodoro > 0 && s.focus.ms >= s.settings.pomodoro * 60_000
 
 /** Turns anything that was saved into a state the app can use. */
 export function repair(saved: unknown, knownIds: ReadonlySet<string>): State {
   if (typeof saved !== 'object' || saved === null) return INITIAL
   const s: State = { ...INITIAL, ...(saved as Partial<State>) }
   s.settings = { ...INITIAL.settings, ...s.settings }
+  s.focus = { ...INITIAL.focus, ...s.focus }
+  if (!['play', 'progress', 'review'].includes(s.tab)) s.tab = 'play'
   const parsed = progressSchema.safeParse(progressOf(s))
   const progress = parsed.success ? parsed.data : progressOf(INITIAL)
   Object.assign(s, progress, replay(progress.log))

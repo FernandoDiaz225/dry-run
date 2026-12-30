@@ -172,4 +172,8 @@ dialog::backdrop { background: var(--scrim, #000000a0); }
 table { border-collapse: collapse; font: 400 .875rem/1.5 var(--mono); }
 th, td { padding: 4px 12px; text-align: start; white-space: nowrap; }
 th { font-weight: 600; border-bottom: 1px solid var(--line); }
-.message { padding: 12px 14px; border-radius: 12px; background: var(--raised); white-space: pre-line; user-select: text; -webkit-user-select: text; }
+.time small { margin-top: 3px; }
+.hero .under { margin: 10px 0 0; text-align: center; font-size: .875rem; }
+.hero .countdown { font: 700 3.5rem/1.1 var(--title); font-variant-numeric: tabular-nums; color: var(--onHero); margin: 8px 0 16px; }
+.solved h3 { margin-top: 4px; margin-bottom: 12px; }
+.sheet-body { container-type: inline-size; }

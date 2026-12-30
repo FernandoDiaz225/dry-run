@@ -74,6 +74,14 @@ def total(nums):
     return z
 """, "total(nums[1:])", "total(nums)", ("total([4, 1, 2])", "7"), "Is the problem getting smaller?", "Passing the same list means it never gets empty, so it never stops. nums[1:] leaves out the item you already used.")
 
+order("lists", 1, "total(nums) should add up a list using recursion.", """
+def total(nums):
+    if len(nums) == 0:
+        return 0
+    rest = total(nums[1:])
+    return nums[0] + rest
+""", ["total([4, 1, 2])", "total([])"], "What has to be checked before the function calls itself?", "The base case comes first, or it never stops. Then the call handles the rest, and this call adds its own number.")
+
 out("helper", 2, """
 def odds(nums):
     return go(nums, 0, [])
@@ -121,6 +129,19 @@ while low <= high:
 print(seen)
 """, "Start in the middle: position 3.", "Each look throws away half of what is left, so 7 items never need more than 3 looks.", V("X", "23", "8", "3"), slips=[("nums[mid] < @X", "nums[mid] > @X"), ("seen.append(nums[mid])", "seen.append(mid)")], wrong=["[2, 5, 8]", "[12]", "[12, 16, 23]", "[12, 5]"], watch="low high")
 bug("search", 2, "This should return the position of x in a sorted list, or -1.", BS, "            low = mid + 1", "            low = mid", ("find([1, 3, 5], 5)", "2"), "What if low and mid are the same?", "mid was already checked, so it must be left out. With low = mid, the range can stop shrinking and the loop never ends.")
+order("search", 3, "find(nums, x) should return the position of x in a sorted list, or -1.", """
+def find(nums, x):
+    lo, hi = 0, len(nums) - 1
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        if nums[mid] == x:
+            return mid
+        elif nums[mid] < x:
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return -1
+""", ["find([1, 3, 5, 7], 7)", "find([1, 3, 5, 7], 1)", "find([1, 3, 5, 7], 4)", "find([], 2)"], "If the middle is too small, which half can you throw away?", "Check the middle. Too small means the answer can only be on the right, so lo moves past mid. Too big moves hi. Only an empty range means -1.", keep=4)
 mc("search", 1, "What must be true about a list before you can use binary search?", "It is sorted", ["It has no repeats", "Its length is a power of 2", "It only has positive numbers"], "How does it know which half to throw away?", "One look at the middle only tells you where to go if smaller items are on the left and bigger ones on the right.")
 
 out("cost", 2, """
@@ -249,6 +270,14 @@ def f(node):
 
 print(f(root))
 """, "Each node adds 1 to its taller side.", "This counts the nodes on the longest path from the root down. Counting edges instead would give one less.", V("T", "1, 2, 3, 4, 5", "7", "3, 1, None, 2") , slips=[("max(a, b)", "a + b"), ("return 1 + max", "return max"), ("max(a", "min(a")], wrong=["1", "2", "3", "4"], pre=PRE, figure=draw)
+order("height", 1, "height(node) should count the nodes on the longest path down.", """
+def height(node):
+    if node is None:
+        return 0
+    a = height(node.left)
+    b = height(node.right)
+    return 1 + max(a, b)
+""", ["height(grow([1, 2, 3, 4]))", "height(None)"], "Which answers do you need before you can work out your own?", "An empty tree is 0. Otherwise get both sides first, take the taller one and add 1 for this node.", pre=TREE)
 bug("height", 2, "This should count every node in the tree.", """
 def count(node):
     if node is None:
@@ -272,6 +301,131 @@ print(f(root))
 mc("pick", 2, "You need the smallest number of steps from the root to any leaf. Which search finds it first?", "Breadth first search", ["Preorder traversal", "Inorder traversal", "Postorder traversal"], "Which one looks at close nodes before far ones?", "BFS reaches every node at depth 1 before depth 2, so the first leaf it meets is the closest one.")
 mc("pick", 1, "What does BFS use to remember which node comes next?", "A queue", ["A stack", "A set", "A sorted list"], "First come, first served.", "The oldest waiting node goes next. Depth first search uses a stack, or recursion, which uses the call stack.")
 mc("pick", 2, "You want to make a copy of a tree. Which order lets you create each parent before its children?", "Preorder", ["Inorder", "Postorder", "None of them"], "The parent has to be first.", "Preorder visits the node before its subtrees, so there is always a parent to attach the children to.")
+
+# ---------------------------------------------------------------- Unit 9
+level("Breadth first search", "Unit 9", order="Level order by hand", queue="What is in the queue", write="Building BFS", rows="One level at a time", perlevel="One answer per level",
+      side="Side views and zigzag", early="Stopping early", choose="Picking a traversal", cost="Time and memory of BFS")
+
+MORE = V("T", "3, 9, 2, None, None, 5, 7", "1, 2, 3, None, 4, 5, 6", "8, 4, 6, 2, None, None, 1")
+QUE = PRE + "\nfrom collections import deque"
+KIDS = """    if node.left:
+        q.append(node.left)
+    if node.right:
+        q.append(node.right)
+"""
+out("order", 1, BFS, "Finish a whole row before you go down.", "The queue hands nodes back in the order they arrived. So it visits the root, then its children from left to right, then the grandchildren.", MORE,
+    slips=[("popleft()", "pop()"), (BFS.strip("\n"), WALK.strip("\n"))], pre=QUE, figure=draw)
+mc("order", 1, "What is another name for breadth first search on a tree?", "Level order traversal", ["Inorder traversal", "Postorder traversal", "Binary search"], "Think about how it moves down the tree.", "BFS visits the tree one level at a time, from left to right, so it is also called level order.")
+out("order", 2, BFS.replace(KIDS, """    if node.right:
+        q.append(node.right)
+    if node.left:
+        q.append(node.left)
+"""), "Which child joins the line first?", "The right child is added first, so every level comes out from right to left. The levels are still in order.", MORE,
+    slips=[("popleft()", "pop()"), (BFS.replace(KIDS, """    if node.right:
+        q.append(node.right)
+    if node.left:
+        q.append(node.left)
+""").strip("\n"), BFS.strip("\n"))], pre=QUE, figure=draw)
+
+out("queue", 2, """
+q = deque([root])
+i = 0
+while i < @K:
+    node = q.popleft()
+""" + KIDS + """    i = i + 1
+z = []
+while q:
+    z.append(q.popleft().val)
+print(z)
+""", "Write the line down. Cross out the front, add its children at the back.", "Each turn takes one node off the front and adds its children at the back. What is left is what would be visited next.",
+    ({"T": "1, 2, 3, 4, 5", "K": 2}, {"T": "5, 3, 8, 1, 4, 7, 9", "K": 2}, {"T": "3, 9, 2, None, None, 5, 7", "K": 1}), slips=[("i < @K", "i < @K + 1"), ("i < @K", "i < @K - 1"), ("q.popleft()\n    if", "q.pop()\n    if")], pre=QUE, figure=draw)
+mc("queue", 1, "In BFS, what goes into the queue before the loop starts?", "The root", ["Every leaf", "Nothing, it starts empty", "Every node in the tree"], "Where does the visit begin?", "The loop runs while the queue has something in it. If you never add the root, it ends right away.")
+
+order("write", 2, "bfs(root) should return the values level by level. root is not empty.", """
+def bfs(root):
+    z, q = [], deque([root])
+    while q:
+        node = q.popleft()
+        z.append(node.val)
+        for kid in [node.left, node.right]:
+            if kid:
+                q.append(kid)
+    return z
+""", ["bfs(grow([1, 2, 3, 4, 5]))", "bfs(grow([7]))"], "You cannot use a node before you take it out of the line.", "Take one node off the front, save its value, then line up the children that exist. When the line is empty, every node was visited.", pre=TREE + "\nfrom collections import deque", keep=2)
+mc("write", 2, "You add node.left to the queue without checking it first. What goes wrong?", "None gets in the queue, and None.val crashes", ["Every node on the left side is visited twice", "The order turns into preorder", "Nothing, None is skipped by itself"], "What is node.left for a leaf?", "A leaf's children are None. When None comes off the queue, reading its val raises AttributeError. Check before adding, or right after taking it out.")
+
+ROWS = """
+z = []
+q = deque([root])
+while q:
+    row = []
+    n = len(q)
+    i = 0
+    while i < n:
+        node = q.popleft()
+        row.append(node.val)
+        if node.left:
+            q.append(node.left)
+        if node.right:
+            q.append(node.right)
+        i = i + 1
+    z.append(row)
+print(z)
+"""
+out("rows", 2, ROWS, "What does n count when a new row starts?", "At the start of each turn, the queue holds exactly one level. The inner loop takes out that many nodes, so each row is one level.", ({"T": "1, 2, 3, 4, 5", "W": "[[1, 2, 3], [4, 5]]"}, {"T": "3, 9, 2, None, None, 5, 7", "W": "[[3], [9, 2, 5, 7]]"}, {"T": "6, 2, 4", "W": "[[6, 2, 4]]"}),
+    slips=[("i < n", "i < 1"), ("print(z)", "print(z[::-1])")], wrong=["@W"], pre=QUE, figure=draw)
+bug("rows", 3, "This should return a list of levels.", """
+def levels(root):
+    z = []
+    q = deque([root])
+    while q:
+        row = []
+        n = len(q)
+        i = 0
+        while i < n:
+            node = q.popleft()
+            row.append(node.val)
+            if node.left:
+                q.append(node.left)
+            if node.right:
+                q.append(node.right)
+            i = i + 1
+        z.append(row)
+    return z
+""", "        while i < n:", "        while i < len(q):", ("levels(grow([1, 2, 3, 4, 5]))", "[[1], [2, 3], [4, 5]]"), "Does the length of the line stay the same during the loop?", "The queue grows while you add children, so len(q) keeps changing. Save the size in n before the loop, and the row ends where the level ends.", pre=TREE + "\nfrom collections import deque")
+
+TOP = ROWS.replace("        row.append(node.val)\n", "        row = max(row, node.val)\n").replace("    row = []\n", "    row = 0\n")
+out("perlevel", 2, TOP, "What does row hold when a level is finished?", "row starts over for each level and keeps the biggest value it sees there.", TREES, slips=[("max(row, node.val)", "row + node.val"), ("max(row, node.val)", "row + 1"), ("max(row, node.val)", "node.val")], pre=QUE, figure=draw)
+out("perlevel", 2, TOP.replace("max(row, node.val)", "row + 1").replace("print(z)", "print(max(z))"), "What is counted: levels, or nodes on a level?", "row counts the nodes on one level. The biggest count is the width of the tree.", MORE, slips=[("print(max(z))", "print(len(z))"), ("print(max(z))", "print(sum(z))")], wrong=["1", "2", "3", "4"], pre=QUE, figure=draw)
+
+SIDE = ROWS.replace("z.append(row)", "z.append(row[-1])")
+out("side", 2, SIDE, "Which value of each row is kept?", "The last node of each level is the one you see from the right side.", ({"T": "1, 2, 3, None, 4"}, {"T": "1, 2, 3, 4"}, {"T": "8, 4, 6, 2, None, None, 1"}), slips=[("row[-1]", "row[0]"), ("row[-1]", "max(row)"), ("row[-1]", "len(row)")], pre=QUE, figure=draw)
+mc("side", 2, "Zigzag order reads one level left to right, the next one right to left. What is the simplest change to BFS by levels?", "Reverse every second row before you save it", ["Use a stack instead of the queue", "Add the right child first on every level", "Run inorder on every second level"], "Can the visiting order stay the same?", "The queue can work as always. Only the finished row is turned around on every second level.")
+mc("side", 1, "You want the left side view of a tree. Which node of each level do you keep?", "The first one", ["The last one", "The smallest one", "The middle one"], "BFS goes through each level from left to right.", "The first node taken out on each level is the leftmost, so it is the one you see from the left.")
+
+out("early", 2, """
+q = deque([(root, 1)])
+while q:
+    node, d = q.popleft()
+    if not node.left and not node.right:
+        print(node.val, d)
+        break
+    if node.left:
+        q.append((node.left, d + 1))
+    if node.right:
+        q.append((node.right, d + 1))
+""", "Which leaf does it reach first?", "BFS goes down one level at a time, so the first leaf it meets is the closest to the root. It can stop there.", ({"T": "1, 2, 3, 4, 5"}, {"T": "5, 3, 8, None, None, 7, 9"}, {"T": "6, 2, 7, 1, 4, None, 9"}), slips=[("q.popleft()", "q.pop()"), ("(root, 1)", "(root, 0)")], wrong=["4 3", "7 3", "1 2", "9 3"], pre=QUE, figure=draw)
+mc("early", 2, "You look for the leaf closest to the root in a huge tree. Why can BFS beat DFS here?", "It can stop at the first leaf it meets", ["It uses recursion, which is faster", "It never looks at the right side", "It sorts the leaves by depth first"], "What do you know about every node BFS has not reached yet?", "Everything still waiting is at the same depth or deeper. DFS may go all the way down one side before it finds a leaf near the top.")
+
+mc("choose", 1, "You expect the answer to be close to the root. Which search do you pick?", "Breadth first search", ["Depth first search", "Inorder traversal", "Postorder traversal"], "Which one looks at the top of the tree first?", "BFS finishes the levels near the root before it goes deeper.")
+mc("choose", 1, "You expect the answer to be deep in the tree, near the leaves. Which search usually gets there sooner?", "Depth first search", ["Breadth first search", "Level order traversal", "Binary search"], "Which one goes all the way down before it tries another path?", "DFS follows one branch to the bottom first. BFS has to visit every higher level before it gets there.")
+mc("choose", 2, "You want to turn a binary search tree into a sorted list. Which traversal do you use?", "Inorder", ["Preorder", "Postorder", "Level order"], "Smaller values are on the left.", "Left, node, right reads a binary search tree from smallest to largest.")
+mc("choose", 2, "You want to save a tree to a file so you can build it again from the top. Which order fits best?", "Preorder", ["Inorder", "Postorder", "Reverse inorder"], "Which node do you need first when you rebuild it?", "Preorder writes every parent before its children, so the tree can be built again in the same order.")
+mc("choose", 2, "Which of these is NOT a depth first traversal?", "Level order", ["Preorder", "Inorder", "Postorder"], "Three of them use the call stack.", "Preorder, inorder and postorder all go deep first. Level order is breadth first and uses a queue.")
+
+mc("cost", 1, "BFS visits a tree with n nodes. What is the time?", "O(n)", ["O(log n)", "O(n²)", "O(1)"], "How many times does each node enter and leave the queue?", "Every node goes in once and comes out once. Both are O(1) with a deque.")
+mc("cost", 2, "When does the BFS queue use the most memory?", "When the tree is wide", ["When the tree is one long line", "When the values are sorted", "When there is only a root"], "What does the queue hold at any moment?", "The queue holds about one level. The bottom level of a full tree has about n / 2 nodes, so it can need O(n) memory.")
+mc("cost", 2, "The tree is one long line with n nodes. Which uses more memory?", "Recursive DFS, which has n calls waiting", ["BFS, which has n nodes waiting in its queue", "Both of them use the same", "Neither of them uses any"], "How many nodes are on each level of a line?", "Each level has one node, so the BFS queue stays tiny. Recursive DFS goes n calls deep.")
 
 # ---------------------------------------------------------------- Unit 10
 level("Graphs", "Unit 10", vocab="Graph words", lists="Edges and adjacency lists", matrix="Adjacency matrix", bfs="Breadth first search", dfs="Depth first search",
@@ -344,6 +498,14 @@ def go(cur):
 go(@S)
 print(seen)
 """, "Follow the first new neighbor as far as it goes.", "Each call dives into a neighbor before looking at the next one. It only comes back at a dead end.", ({"S": 0, "W1": "[0, 1, 2, 3, 4]", "W2": "[0, 2, 1, 3, 4]", "W3": "[0, 2, 3, 4, 1]"}, {"S": 2, "W1": "[2, 0, 3, 1, 4]", "W2": "[2, 3, 0, 4, 1]", "W3": "[2, 3, 4, 1, 0]"}, {"S": 4, "W1": "[4, 3, 1, 2, 0]", "W2": "[4, 3, 2, 1, 0]", "W3": "[4, 3, 2, 0, 1]"}), wrong=["@W1", "@W2", "@W3"])
+order("dfs", 2, "dfs(g, cur, seen) should visit everything it can reach, going deep first.", """
+def dfs(g, cur, seen):
+    seen.append(cur)
+    for x in g[cur]:
+        if x not in seen:
+            dfs(g, x, seen)
+    return seen
+""", ["dfs({0: [1, 2], 1: [0, 3], 2: [0], 3: [1]}, 0, [])", "dfs({5: []}, 5, [])"], "Mark the node before or after visiting its neighbors?", "Mark the node first, so a neighbor cannot come straight back to it. Then go into each neighbor that is still new.")
 mc("dfs", 1, "You take the BFS code and use a stack instead of the queue. What do you get?", "Depth first search", ["The same order as before", "The shortest path", "A crash"], "Which node comes out of a stack first?", "A stack gives you the newest node, so you keep going deeper. That is DFS.")
 
 out("visited", 3, """
@@ -476,6 +638,16 @@ a = heapq.heappop(h)
 b = heapq.heappop(h)
 print(a, b, len(h))
 """, "A heap always gives you the same end.", "heappop always takes out the smallest item left, whatever order they went in.", V("A", "5, 2, 8, 1", "9, 4, 4", "3, 7, 6, 2, 5"), slips=[("heapq.heappop(h)\nb = heapq.heappop(h)", "h.pop()\nb = h.pop()"), ("[@A]", "[@A][::-1]"), ("print(a, b", "print(b, a")])
+order("heap", 3, "largest(nums, k) should return the k largest numbers.", """
+def largest(nums, k):
+    h, i = [], 0
+    while i < len(nums):
+        heapq.heappush(h, nums[i])
+        if len(h) > k:
+            heapq.heappop(h)
+        i = i + 1
+    return sorted(h)
+""", ["largest([5, 1, 9, 3], 2)", "largest([4, 8, 6, 2, 7], 3)"], "What do you throw away when the heap gets too big?", "Push every number. When there are more than k, pop the smallest. What survives is the k largest, and the heap never grows past k + 1.", pre="import heapq", keep=2)
 mc("heap", 2, "Python's heapq only gives the smallest item. How do you get the largest?", "Push the negative of each number", ["Push the items in reverse", "Call heappop twice", "Sort the heap after every push"], "What turns the largest into the smallest?", "The largest number has the smallest negative. Remember to flip the sign back when you pop it.")
 
 out("dijkstra", 3, """
@@ -555,6 +727,16 @@ while i <= n:
     i = i + 1
 print(dp[n])
 """, "Fill in the list from left to right.", "Each spot is the sum of the two before it. This is the number of ways to climb n stairs taking 1 or 2 at a time.", V("A", "5", "6", "4"), slips=[("while i <= n", "while i < n"), ("print(dp[n])", "print(dp[n - 1])"), ("dp[2] = 2", "dp[2] = 1")], watch="i dp")
+order("table", 3, "coins(kinds, n) should give the fewest coins that add up to n. 99 means not possible yet.", """
+def coins(kinds, n):
+    dp = [0] + [99] * n
+    for a in range(1, n + 1):
+        for c in kinds:
+            if c <= a:
+                new = dp[a - c] + 1
+                dp[a] = min(dp[a], new)
+    return dp[n]
+""", ["coins([1, 3, 4], 6)", "coins([1, 5], 7)", "coins([2], 4)"], "To pay amount a with coin c last, which smaller answer do you need?", "For each amount, try every coin that fits. Using coin c costs one coin plus the best way to pay a - c, which is already in the table.", keep=2)
 mc("table", 1, "dp[i] is the answer for i, and you need the answer for n. Why make the list n + 1 long?", "Positions start at 0, so dp[n] needs n + 1 spots", ["The last spot stores the running total of the others", "Python needs one empty spot at the end", "To make room for the total"], "How long is a list whose last position is 5?", "A list of length n ends at position n - 1. You need dp[0] through dp[n].")
 
 out("recurrence", 2, """
@@ -590,7 +772,7 @@ while i < len(nums):
     take = new
     i = i + 1
 print(max(take, skip))
-""", "You cannot take two in a row.", "take is the best total that uses this number, so the one before it was skipped. skip is the best total without it.", V("A", "2, 7, 9, 3, 1", "5, 1, 1, 5", "4, 10, 4"), slips=[("skip + nums[i]", "take + nums[i]"), ("print(max(take, skip))", "print(min(take, skip))"), ("skip = max(skip, take)", "skip = take")], wrong=["10", "8", "6"], watch="i take skip")
+""", "You cannot take two in a row.", "take is the best total that uses this number, so the one before it was skipped. skip is the best total without it.", V("A", "6, 1, 2, 9, 4", "5, 1, 1, 5", "4, 10, 4"), slips=[("skip + nums[i]", "take + nums[i]"), ("print(max(take, skip))", "print(min(take, skip))"), ("skip = max(skip, take)", "skip = take")], wrong=["10", "8", "6"], watch="i take skip")
 mc("pickskip", 2, "You are at item i and cannot take two in a row. dp[i] is the best total so far. Which rule is right?", "dp[i] = max(dp[i-1], dp[i-2] + nums[i])", ["dp[i] = dp[i-1] + nums[i]", "dp[i] = max(dp[i-1], dp[i-1] + nums[i])", "dp[i] = max(nums)"], "If you take item i, which earlier answer may you still use?", "Skipping keeps dp[i-1]. Taking adds nums[i] to dp[i-2], because item i-1 is off limits.")
 
 out("grids", 2, """

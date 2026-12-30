@@ -4,8 +4,8 @@ const text = z.string().trim().min(1)
 const position = z.int().min(0)
 
 const common = {
-  /** "u3-stack-1b": unit 3, concept "stack", first template, second version. */
-  id: z.string().regex(/^u\d+-[a-z]+-\d+[a-h]$/),
+  /** "u3-stack-1b": unit 3 (or "i3" for interview set 3), concept "stack", first template, second version. */
+  id: z.string().regex(/^[ui]\d+-[a-z]+-\d+[a-h]$/),
   /** Versions of the same question with other numbers share a family. */
   family: text,
   level: z.int().min(1),
@@ -49,7 +49,7 @@ export const questionSchema = z.discriminatedUnion('kind', [
   if (q.kind === 'order' && !q.valid.some((v) => sameOrder(v, q.answer))) fail('valid', 'The shown order must be one of the right ones')
 })
 
-const levelSchema = z.strictObject({ number: z.int(), title: text, unit: text, concepts: z.record(z.string(), text) })
+const levelSchema = z.strictObject({ number: z.int(), track: z.enum(['course', 'interview']), title: text, unit: text, concepts: z.record(z.string(), text) })
 
 export type Question = z.infer<typeof questionSchema>
 export type Level = z.infer<typeof levelSchema>

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { BANK, LEVELS as UNITS } from '../src/bank'
 import type { Question } from '../src/bank/schema'
-import { type Attempt, type History, beats, clock, conceptStatus, fold, keyOf, newRound, pickConcepts, pickQuestion, scoreAnswer, toPractice } from '../src/round'
-import { INITIAL, type State, isOpen, reduce, repair } from '../src/store'
+import { type Attempt, type History, beats, clock, conceptStatus, fold, keyOf, REVIEW, dueAt, newRound, pickConcepts, pickQuestion, reviewOrder, scoreAnswer, toPractice } from '../src/round'
+import { INITIAL, type State, focusDone, isOpen, reduce, repair } from '../src/store'
 
 const LEVELS = UNITS.map((l) => l.number)
 const attempts = (...list: [number, number][]) => list.map(([s, r]) => ({ s, r }) as Attempt)
@@ -41,7 +41,7 @@ describe('picking concepts', () => {
   it('later Level 1 rounds take the 2 oldest misses and 5 core, untested first', () => {
     const [a, b, c, d, e, f, g, ...untested] = keys(1)
     const h = history({ [a!]: attempts([0, 3]), [b!]: attempts([1, 1]), [c!]: attempts([0, 2]), [d!]: attempts([2, 1]), [e!]: attempts([2, 2]), [f!]: attempts([2, 1], [2, 2]), [g!]: attempts([2, 1], [2, 2]) }, { 1: 3 })
-const chosen = pick(1, h)
+    const chosen = pick(1, h)
     expect(chosen).toEqual(expect.arrayContaining([b, c]))
     expect(chosen.filter((k) => untested.includes(k))).toHaveLength(5)
   })
@@ -129,13 +129,13 @@ describe('a round', () => {
   })
   it('only counts time while running', () => {
     let s = reduce(INITIAL, { do: 'start', round: newRound(BANK, 1, [1], INITIAL) })
-    s = reduce(s, { do: 'tick', ms: 1000 })
-    s = reduce(reduce(s, { do: 'pause' }), { do: 'tick', ms: 1000 })
+    s = reduce(s, { do: 'tick', ms: 1000, at: 1 })
+    s = reduce(reduce(s, { do: 'pause' }), { do: 'tick', ms: 1000, at: 1 })
     expect(s.round!.elapsedMs).toBe(1000)
     const q = BANK.find((x) => x.kind === 'choice')!
     s = reduce(reduce(s, { do: 'resume' }), { do: 'pick', at: 0 })
     s = reduce(s, { do: 'check', question: q })
-    expect(reduce(s, { do: 'tick', ms: 1000 }).round!.elapsedMs).toBe(1000)
+    expect(reduce(s, { do: 'tick', ms: 1000, at: 1 }).round!.elapsedMs).toBe(1000)
   })
 })
 
@@ -159,7 +159,7 @@ describe('putting lines in order', () => {
   })
 })
 
-it('lists what to practice by writing code, oldest miss first', () =>
+it('lists misses, oldest first', () =>
   expect(toPractice({ a: attempts([0, 4]), b: attempts([2, 1]), c: attempts([2, 1], [1, 2]), d: attempts([0, 1], [2, 5]) })).toEqual(['c', 'a']))
 
 describe('loading saved progress', () => {
@@ -169,4 +169,60 @@ describe('loading saved progress', () => {
     const s = reduce(INITIAL, { do: 'start', round: { ...newRound(BANK, 1, [1], INITIAL), ids: ['u1-gone-1a'] } })
     expect(repair(s, known)).toMatchObject({ round: null, view: 'home' })
   })
+})
+
+describe('review', () => {
+  const DAY = 86_400_000
+  const on = (...list: [number, number][]) => list.map(([s, day], r) => ({ s, r, at: day * DAY }) as Attempt)
+  it('waits longer after every clean answer and starts over after a miss', () => {
+    expect(dueAt(on([2, 0])) / DAY).toBe(1)
+    expect(dueAt(on([2, 0], [2, 1])) / DAY).toBe(4)
+    expect(dueAt(on([2, 0], [2, 1], [2, 4])) / DAY).toBe(11)
+    expect(dueAt(on([2, 0], [2, 1], [0, 4])) / DAY).toBe(4)
+    expect(dueAt(on(...Array.from({ length: 9 }, (_, i): [number, number] => [2, i]))) / DAY).toBe(68)
+  })
+  it('puts misses first, then what is due, then the rest', () => {
+    const concepts = { late: on([2, 9]), due: on([2, 1]), missed: on([0, 9]), older: on([2, 0]) }
+    expect(reviewOrder(concepts, 9.5 * DAY)).toEqual({ missed: ['missed'], due: ['older', 'due'], later: ['late'] })
+  })
+  it('builds a round of 7 from what was played, misses included', () => {
+    const s = play(play(INITIAL, 2), 0, UNITS.find((l) => l.track === 'interview')!.number)
+    const round = newRound(BANK, REVIEW, [], s)
+    const chosen = round.ids.map((id) => keyOf(BANK.find((q) => q.id === id)!))
+    expect(new Set(chosen).size).toBe(7)
+    expect(chosen).toEqual(expect.arrayContaining(toPractice(s.concepts)))
+    expect(chosen.every((k) => s.concepts[k])).toBe(true)
+  })
+})
+
+it('gives most rounds a "put the lines in order"', () => {
+  const kinds = (level: number) => newRound(BANK, level, LEVELS, INITIAL).ids.map((id) => BANK.find((q) => q.id === id)!.kind)
+  for (const unit of ['Unit 7', 'Unit 8', 'Unit 9']) {
+    const level = UNITS.find((l) => l.unit === unit)!.number
+    const rounds = Array.from({ length: 40 }, () => kinds(level).includes('order'))
+    expect(rounds.filter(Boolean).length, unit).toBeGreaterThan(20)
+  }
+})
+
+it('keeps interview sets open from the start', () =>
+  expect(UNITS.filter((l) => isOpen(INITIAL, l.number)).map((l) => l.unit)).toEqual(['Unit 1', ...UNITS.filter((l) => l.track === 'interview').map((l) => l.unit)]))
+
+describe('the Pomodoro', () => {
+  const running = reduce(INITIAL, { do: 'start', round: newRound(BANK, 1, [1], INITIAL) })
+  const run = (s: State, minutes: number, at: number) => reduce(s, { do: 'tick', ms: minutes * 60_000, at: at * 60_000 })
+  it('adds up over rounds, and counts reading the answer', () => {
+    let s = run(running, 12, 100)
+    expect(focusDone(s)).toBe(false)
+    s = { ...s, round: { ...s.round!, checked: true } }
+    s = run(s, 8, 108)
+    expect(s.round!.elapsedMs).toBe(12 * 60_000)
+    expect(focusDone(s)).toBe(true)
+  })
+  it('starts over after a long time away, and after a break', () => {
+    expect(run(run(running, 19, 100), 2, 200).focus.ms).toBe(2 * 60_000)
+    const rest = reduce(run(running, 20, 100), { do: 'break', until: 5 })
+    expect(rest.focus).toEqual({ ms: 0, at: 0, breakUntil: 5 })
+    expect(reduce(rest, { do: 'start', round: running.round! }).focus.breakUntil).toBe(0)
+  })
+  it('can be turned off', () => expect(focusDone(run(reduce(running, { do: 'set', change: { pomodoro: 0 } }), 99, 100))).toBe(false))
 })

@@ -1,9 +1,9 @@
 import { type ReactNode, useEffect, useRef } from 'react'
-import { BY_ID, LEVELS, conceptName } from '../bank'
+import { BY_ID, conceptName, unitName } from '../bank'
 import type { Question } from '../bank/schema'
 import { Code, Line, columns } from '../code'
-import { type Round, clock, isComplete, isRight, keyOf, total } from '../round'
-import { type Result, useApp } from '../store'
+import { REVIEW, type Round, clock, isComplete, isRight, keyOf, total } from '../round'
+import { BREAK_MS, type Result, focusDone, useApp } from '../store'
 import { T } from '../strings'
 import { Cells, Icon } from '../ui'
 
@@ -29,7 +29,7 @@ export function RoundScreen() {
     <div className="round">
       <div className="top">
         <button className="round-button" aria-label={T.back} onClick={() => act({ do: 'home' })}><Icon name="back" /></button>
-        <span className="time" role="timer">{clock(r.elapsedMs)}</span>
+        <span className="time" role="timer">{clock(r.elapsedMs)}{s.settings.pomodoro > 0 && <small>{focusDone(s) ? T.focusOver : T.focusLeft(Math.ceil(s.settings.pomodoro - s.focus.ms / 60_000))}</small>}</span>
         <button className="round-button" aria-label={T.pause} disabled={r.paused} onClick={() => act({ do: 'pause' })}><Icon name="pause" /></button>
       </div>
       <Cells scores={r.scores} count={r.ids.length} now={r.index} />
@@ -153,20 +153,20 @@ function Answer({ q, r }: { q: Question; r: Round }) {
       <h2>{right ? T.right : T.wrong}, {T.points(r.scores[r.index] ?? 0)}</h2>
       <p>{q.explanation}</p>
       {extra}
-      <p className="meta gap">{LEVELS[q.level - 1]!.unit}: {conceptName(keyOf(q))}. {T.clockStopped}</p>
+      <p className="meta gap">{unitName(q.level)}: {conceptName(keyOf(q))}</p>
     </div>
   )
 }
 
 export function ResultScreen({ result }: { result: Result }) {
-  const { act, start } = useApp()
+  const { s, act, start } = useApp()
+  const rest = focusDone(s)
   const missed = result.ids.map((id) => BY_ID.get(id)!).filter((_, i) => result.scores[i]! < 2)
-  const level = LEVELS[result.level - 1]!
   return (
     <div className="round">
       <div className="top">
         <button className="round-button" aria-label={T.back} onClick={() => act({ do: 'home' })}><Icon name="back" /></button>
-        <span className="time">{T.roundDone(level.unit)}</span>
+        <span className="time">{result.level === REVIEW ? T.reviewRound : T.roundDone(unitName(result.level)!)}</span>
         <span className="round-button" />
       </div>
       <div className="round-body">
@@ -176,17 +176,19 @@ export function ResultScreen({ result }: { result: Result }) {
           <Cells scores={result.scores} count={result.ids.length} />
           <p>{T.finishedIn(clock(result.ms))}</p>
         </section>
+        {rest && <p className="gap">{T.focusDoneText(s.settings.pomodoro)}</p>}
         {missed.length ? (
           <>
             <h2>{T.missed}</h2>
             <p>{T.missedText}</p>
-            <ul className="rows">{missed.map((q) => <li key={q.id} className="row"><span className="grow">{conceptName(keyOf(q))}<small>{LEVELS[q.level - 1]!.unit}</small></span></li>)}</ul>
+            <ul className="rows">{missed.map((q) => <li key={q.id} className="row"><span className="grow">{conceptName(keyOf(q))}<small>{unitName(q.level)}</small></span></li>)}</ul>
           </>
         ) : <p className="gap">{T.cleanRound}</p>}
       </div>
       <div className="actions">
-        <button className="main" onClick={() => start(result.level)}>{T.playAgain}</button>
-        <button className="text" onClick={() => act({ do: 'home' })}>{T.toUnits}</button>
+        {rest && <button className="main" onClick={() => act({ do: 'break', until: Date.now() + BREAK_MS })}>{T.takeBreak}</button>}
+        <button className={rest ? 'text' : 'main'} onClick={() => start(result.level)}>{T.playAgain}</button>
+        {!rest && <button className="text" onClick={() => act({ do: 'home' })}>{T.toUnits}</button>}
       </div>
     </div>
   )

@@ -34,6 +34,9 @@ export function Settings({ onClose }: { onClose: () => void }) {
     <Sheet title={T.settings} onClose={onClose}>
       <button className="row" onClick={() => setSyncing(true)}><span className="grow">{T.sync}<small>{syncText(sync.status, sync.at)}</small></span><Icon name="next" /></button>
       <Switch label={T.unlockAll} text={T.unlockAllText} on={v.unlockAll} onFlip={() => set({ unlockAll: !v.unlockAll })} />
+      <h3>{T.pomodoro}</h3>
+      <Segments label={T.pomodoro} value={v.pomodoro} options={[[0, T.off], [10, T.minutes(10)], [20, T.minutes(20)], [25, T.minutes(25)]]} onPick={(pomodoro) => set({ pomodoro })} />
+      <p className="meta gap">{T.pomodoroText}</p>
       <h3>{T.appearance}</h3>
       <Segments label={T.appearance} value={v.theme} options={[['auto', T.auto], ['light', T.light], ['dark', T.dark]]} onPick={(theme) => set({ theme })} />
       <h3>{T.textSize}</h3>

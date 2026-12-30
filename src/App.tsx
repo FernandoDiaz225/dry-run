@@ -3,9 +3,9 @@ import { BANK, LEVELS } from './bank'
 import { type Saved, save } from './db'
 import { startOffline } from './pwa'
 import { clock, newRound } from './round'
-import { CodeIt } from './screens/CodeIt'
 import { Home } from './screens/Play'
 import { Progress } from './screens/Progress'
+import { Review } from './screens/Review'
 import { ResultScreen, RoundScreen } from './screens/Round'
 import { Settings } from './screens/Settings'
 import { Ctx, type State, type Tab, type Toast, isOpen, progressOf, reduce } from './store'
@@ -14,7 +14,7 @@ import { useSync } from './sync'
 import { applyTheme } from './theme'
 import { Icon } from './ui'
 
-const TABS: [Tab, string][] = [['play', T.tabPlay], ['progress', T.tabProgress], ['code', T.tabCode]]
+const TABS: [Tab, string][] = [['play', T.tabPlay], ['progress', T.tabProgress], ['review', T.tabReview]]
 
 export function App({ initial, savedSync }: { initial: State; savedSync: Saved }) {
   const [s, act] = useReducer(reduce, initial)
@@ -25,7 +25,7 @@ export function App({ initial, savedSync }: { initial: State; savedSync: Saved }
   const bar = useBarHeight()
   const start = (level: number) => act({ do: 'start', round: newRound(BANK, level, LEVELS.map((l) => l.number).filter((n) => isOpen(s, n)), s) })
   const r = s.round
-  const ticking = !!r && !r.paused && !r.checked && s.view === 'round'
+  const ticking = !!r && !r.paused && s.view === 'round'
 
   useEffect(() => void save(s), [s])
 
@@ -50,7 +50,7 @@ export function App({ initial, savedSync }: { initial: State; savedSync: Saved }
   useEffect(() => {
     if (!ticking) return
     let last = performance.now()
-    const tick = () => { const now = performance.now(); act({ do: 'tick', ms: now - last }); last = now }
+    const tick = () => { const now = performance.now(); act({ do: 'tick', ms: now - last, at: Date.now() }); last = now }
     const id = setInterval(tick, 500)
     return () => { clearInterval(id); tick() }
   }, [ticking])
@@ -75,7 +75,7 @@ export function App({ initial, savedSync }: { initial: State; savedSync: Saved }
         {s.tab === 'play' && s.view === 'round' && r && <RoundScreen />}
         {s.tab === 'play' && s.view === 'result' && s.result && <ResultScreen result={s.result} />}
         <Pane name="progress" on={s.tab === 'progress'} title={T.tabProgress} onSettings={() => setSettings(true)}><Progress /></Pane>
-        <Pane name="code" on={s.tab === 'code'} title={T.tabCode} onSettings={() => setSettings(true)}><CodeIt /></Pane>
+        <Pane name="review" on={s.tab === 'review'} title={T.tabReview} onSettings={() => setSettings(true)}><Review /></Pane>
         <div className="bar" ref={bar}>
           {r && s.tab !== 'play' && (
             <button className="mini" onClick={() => act({ do: 'resume' })}>

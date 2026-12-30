@@ -7,6 +7,7 @@ from pathlib import Path
 import engine
 import units_a  # noqa: F401
 import units_b  # noqa: F401
+import interview  # noqa: F401
 
 if engine.PROBLEMS:
     sys.exit("\n".join(engine.PROBLEMS))

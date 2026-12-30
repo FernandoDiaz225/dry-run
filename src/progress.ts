@@ -7,7 +7,8 @@ import { type Best, type History, beats, total } from './round'
  * any number of times.
  */
 const roundLog = z.object({
-  id: z.string(), at: z.number(), level: z.int().min(1), ms: z.number(),
+  id: z.string(), at: z.number(), /** 0 is a review round. */
+  level: z.int().min(0), ms: z.number(),
   /** q: question id. c: "level/concept". */
   items: z.array(z.object({ q: z.string(), c: z.string(), s: z.union([z.literal(0), z.literal(1), z.literal(2)]) })),
 })
@@ -42,7 +43,7 @@ export function replay(log: readonly RoundLog[]): Derived {
     if (mine.score >= 10) d.goodRounds[round.level] = (d.goodRounds[round.level] ?? 0) + 1
     if (beats(mine, d.best[round.level])) d.best[round.level] = mine
     for (const { q, c, s } of round.items) {
-      ;(d.concepts[c] ??= []).push({ s, r: i + 1 })
+      ;(d.concepts[c] ??= []).push({ s, r: i + 1, at: round.at })
       ;(d.asked[c] ??= []).push(q)
     }
   })

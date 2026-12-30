@@ -632,6 +632,17 @@ print(nums)
 """, "Is the old first number saved anywhere?", "The first line overwrites nums[0], so its old value is gone and both places end up the same. Use a temp variable to swap.",
     V("A", "1, 2, 3", "7, 0, 4"), slips=[("nums[0] = nums[2]\nnums[2] = nums[0]", "nums[0], nums[2] = nums[2], nums[0]"), ("nums[0] = nums[2]\n", ""), ("nums[0] = nums[2]\n", "nums[0] = 2\n")], wrong=["[@A]"])
 
+order("same", 2, "move_zeros(nums) should move every 0 to the end and keep the other numbers in order.", """
+def move_zeros(nums):
+    w, r = 0, 0
+    while r < len(nums):
+        if nums[r] != 0:
+            nums[w], nums[r] = nums[r], nums[w]
+            w = w + 1
+        r = r + 1
+    return nums
+""", ["move_zeros([0, 1, 0, 3, 12])", "move_zeros([4, 0])", "move_zeros([0, 0, 7])"], "r looks at every number. When should w move?", "r moves every turn. w moves only after a number that is not 0 was placed, so it always marks the next free spot.", keep=2)
+
 mc("choose", 1, "You are building an undo button. Each press reverses the most recent change. What do you use?", "A stack", ["A queue", "A set", "Two pointers"], "Which change goes first: the newest or the oldest?", "Undo needs the newest change first. That is last in, first out, which is a stack.")
 mc("choose", 1, "Print jobs must come out in the order they were sent. What do you use?", "A queue", ["A stack", "A set", "Two pointers"], "Think of a line at a store.", "First in, first out is a queue.")
 mc("choose", 2, "The list is sorted and you need two numbers that add up to a target, using no extra memory. What do you use?", "Two pointers from both ends", ["A stack of the numbers so far", "A queue of the numbers so far", "Two nested loops"], "Sorted is the clue.", "In a sorted list, you know which end to move after each comparison. It takes one pass, O(n), and two variables.")
@@ -1081,6 +1092,15 @@ def middle(head):
         fast = fast.next.next
     return slow.val
 """, "    while fast and fast.next:", "    while fast.next:", ("middle(make([1, 2, 3, 4]))", "3"), "Try it with 4 nodes. What is fast after two turns?", "With an even number of nodes, fast becomes None, and None.next crashes. Check fast first, then fast.next.", pre=NODE)
+
+order("middle", 2, "middle(head) should return the middle value.", """
+def middle(head):
+    slow, fast = head, head
+    while fast and fast.next:
+        slow = slow.next
+        fast = fast.next.next
+    return slow.val
+""", ["middle(make([1, 2, 3]))", "middle(make([1, 2, 3, 4]))", "middle(make([5]))"], "What has to be true before fast can take two steps?", "Both start at the head. While fast can take two steps, slow takes one. When fast runs out, slow is in the middle.", pre=NODE)
 
 out("cycle", 2, """
 slow = fast = head

@@ -5,7 +5,7 @@ import { T } from './strings'
 const PATHS = {
   play: 'M7 4.5v15l12-7.5z',
   progress: 'M4 13h4v7H4zM10 8h4v12h-4zM16 4h4v16h-4z',
-  code: 'M8.5 6.5 3 12l5.5 5.5M15.5 6.5 21 12l-5.5 5.5M13.5 4.5l-3 15',
+  review: 'M5 12a7 7 0 1 0 2.2-5.1M4.5 4v4.5H9',
   person: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20a7.5 7.5 0 0 1 15 0z',
   back: 'M15 5l-7 7 7 7', close: 'M6 6l12 12M18 6 6 18', check: 'M5 13l4.5 4.5L19 7',
   pause: 'M8 5v14M16 5v14', next: 'M9 5l7 7-7 7',
@@ -15,7 +15,7 @@ export type IconName = keyof typeof PATHS
 
 export function Icon({ name, filled = false }: { name: IconName; filled?: boolean }) {
   return (
-    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" fill={filled && name !== 'code' ? 'currentColor' : 'none'}>
+    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" fill={filled && name !== 'review' ? 'currentColor' : 'none'}>
       <path d={PATHS[name]} />
     </svg>
   )

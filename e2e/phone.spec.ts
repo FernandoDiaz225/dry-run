@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { type Page, expect, test } from '@playwright/test'
 import { answer, main, playRound } from './play'
 
-const { questions, levels } = JSON.parse(readFileSync('src/questions/bank.json', 'utf8')) as { questions: { id: string; level: number; kind: string }[]; levels: { title: string; unit: string }[] }
+const { questions, levels } = JSON.parse(readFileSync('src/questions/bank.json', 'utf8')) as { questions: { id: string; level: number; kind: string }[]; levels: { title: string; unit: string; track: string }[] }
 
 async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -21,35 +21,68 @@ const answerSaved = (page: Page) => expect.poll(() => page.evaluate(() => new Pr
 
 test.beforeEach(async ({ page }) => { await page.goto('/'); await expect(main(page, 'Start round')).toBeVisible() })
 
-test('plays a round, lists the misses and copies a message for a coding round', async ({ page, context, browserName }) => {
+test('plays a round, then reviews the misses', async ({ page }) => {
+  await main(page, 'Review').click()
+  await expect(page.getByText('Nothing to review yet')).toBeVisible()
+  await main(page, 'Play').click()
   await playRound(page, 2, async () => fits(page))
   await expect(page.locator('.hero strong')).toHaveText('10')
-  await expect(page.getByRole('heading', { name: 'Work on these' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Work on these' }).first()).toBeVisible()
   await expect(page.locator('.round .rows .row')).toHaveCount(2)
   await page.screenshot({ path: 'test-results/result.png' })
   await main(page, 'Progress').click()
   await expect(page.locator('.status.needsWork')).toHaveCount(2)
   await expect(page.locator('.status.oneClean')).toHaveCount(5)
   await page.screenshot({ path: 'test-results/progress.png' })
-  await main(page, 'Code it').click()
-  await expect(page.locator('.pane[data-on=true] .rows .row')).toHaveCount(2)
-  await page.screenshot({ path: 'test-results/code.png' })
-  if (browserName === 'chromium') {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-    await main(page, 'Copy message').click()
-    await expect(page.getByText('Copied')).toBeVisible()
-    expect((await page.evaluate(() => navigator.clipboard.readText())).match(/^- Unit 1: /gm)).toHaveLength(2)
+  await main(page, 'Review').click()
+  const misses = page.locator('.pane[data-on=true] .rows .row')
+  await expect(misses).toHaveCount(2)
+  await page.screenshot({ path: 'test-results/review.png' })
+  await misses.first().click()
+  await expect(page.locator('dialog .solved')).toBeVisible()
+  await page.screenshot({ path: 'test-results/solved.png' })
+  await main(page, 'Close').click()
+  await playRound(page, 0, undefined, 'Start review')
+  await expect(page.locator('.hero strong')).toHaveText('14')
+  await main(page, 'Review').click()
+  await expect(misses).toHaveCount(0)
+})
+
+test('after the Pomodoro it offers a break, which counts down', async ({ page }) => {
+  await page.clock.install()
+  await main(page, 'Start round').click()
+  await expect(page.getByText('20 min to break')).toBeVisible()
+  await page.screenshot({ path: 'test-results/round.png' })
+  for (let i = 0; i < 7; i++) {
+    await answer(page)
+    await page.clock.runFor(3 * 60_000)
+    if (i === 6) await expect(page.getByText('Break after this round')).toBeVisible()
+    await main(page, 'Check answer').click()
+    await page.clock.runFor(1000)
+    await main(page, i < 6 ? 'Next question' : 'See results').click()
   }
+  await page.screenshot({ path: 'test-results/focus.png' })
+  await main(page, 'Take a 5 minute break').click()
+  await expect(page.locator('.countdown')).toHaveText('5:00')
+  await page.screenshot({ path: 'test-results/break.png' })
+  await page.clock.runFor(2 * 60_000)
+  await expect(page.locator('.countdown')).toHaveText('3:00')
+  await page.clock.runFor(3 * 60_000 + 1000)
+  await expect(page.getByText('Break is over')).toBeVisible()
+  await main(page, 'Back to it').click()
+  await expect(main(page, 'Start round')).toBeVisible()
 })
 
 test('every kind of question can be answered in every unit', async ({ page }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(400_000)
   await main(page, 'Settings').click()
   await page.getByRole('switch', { name: /Open every unit/ }).click()
   await main(page, 'Close').click()
   const seen = new Set<string>()
-  for (const [i, l] of levels.entries()) {
-    await page.locator('.pane[data-on=true] .rows .row').nth(i).click()
+  for (const l of levels) {
+    await main(page, l.track === 'course' ? 'Course' : 'Interview').click()
+    if (l.unit === 'Interview 1') await page.screenshot({ path: 'test-results/interview.png' })
+    await page.locator('.pane[data-on=true] .rows .row').filter({ hasText: new RegExp(`^\\d+${l.title.replace(/[?()]/g, '.')}(Not|Best)`) }).click()
     await page.locator('dialog').getByRole('button', { name: 'Start round' }).click()
     for (let n = 0; n < 7; n++) {
       await expect(page.locator('.round .meta').first()).toContainText(`Question ${n + 1} of 7`)
@@ -90,7 +123,7 @@ test('comes back paused where it left off after the app closes', async ({ page }
   await main(page, 'Resume').click()
   await expect(page.locator('.round h1')).toHaveText(question!)
   await expect(main(page, 'Check answer')).toBeEnabled()
-  await main(page, 'Code it').click()
+  await main(page, 'Review').click()
   await expect(page.locator('.mini')).toBeVisible()
   // The content must end where the bottom bar starts, also when the mini bar makes it taller.
   await expect.poll(() => page.evaluate(() => Math.abs(document.querySelector('.pane[data-on=true]')!.getBoundingClientRect().bottom - document.querySelector('.bar')!.getBoundingClientRect().top))).toBeLessThan(1)
@@ -112,7 +145,7 @@ test('works at the largest text size, and tap areas are at least 44px', async ({
   await main(page, 'Largest').click()
   await main(page, 'Dark').click()
   await main(page, 'Close').click()
-  for (const tab of ['Play', 'Progress', 'Code it']) {
+  for (const tab of ['Play', 'Progress', 'Review']) {
     await main(page, tab).click()
     await fits(page)
     expect(await smallTaps(page)).toEqual([])

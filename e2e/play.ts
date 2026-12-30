@@ -34,8 +34,8 @@ export async function answer(page: Page, right = true) {
 }
 
 /** Plays a round to its results, all right except the first `misses`. */
-export async function playRound(page: Page, misses = 0, each?: (q: Question) => Promise<void>) {
-  await main(page, 'Start round').click()
+export async function playRound(page: Page, misses = 0, each?: (q: Question) => Promise<void>, button = 'Start round') {
+  await main(page, button).click()
   for (let i = 0; i < 7; i++) {
     await expect(page.locator('.round .meta').first()).toContainText(`Question ${i + 1} of 7`)
     const q = await answer(page, i >= misses)

@@ -10,6 +10,7 @@ import io
 import itertools
 import random
 import re
+import sqlite3
 import sys
 
 LEVELS, QUESTIONS, PROBLEMS = [], [], []
@@ -105,7 +106,8 @@ def near(text):
 
 
 def level(title, short, **concepts):
-    LEVELS.append({"number": len(LEVELS) + 1, "title": title, "unit": short, "concepts": concepts})
+    track = "interview" if short.startswith("Interview") else "course"
+    LEVELS.append({"number": len(LEVELS) + 1, "track": track, "title": title, "unit": short, "concepts": concepts})
 
 
 def add(concept, kind, diff, question, hint, why, family, **more):
@@ -122,7 +124,7 @@ def add(concept, kind, diff, question, hint, why, family, **more):
 
 def new_family(concept):
     n = len({q["family"] for q in QUESTIONS if q["level"] == LEVELS[-1]["number"] and q["concept"] == concept})
-    return f"u{LEVELS[-1]['unit'].split()[1]}-{concept}-{n + 1}"
+    return f"{LEVELS[-1]['unit'][0].lower()}{LEVELS[-1]['unit'].split()[1]}-{concept}-{n + 1}"
 
 
 def fill(text, values):
@@ -238,6 +240,10 @@ def order(concept, diff, goal, code, tests, hint, why, pre="", keep=1):
         if all(attempt(f"{src}\nprint({t})", pre) == w for t, w in zip(tests, want)):
             valid.append(list(p))
     STEP_LIMIT = old
+    put(concept, diff, goal, hint, why, family, head, lines, valid)
+
+
+def put(concept, diff, goal, hint, why, family, head, lines, valid):
     assert valid[0] == list(range(len(lines))), family
     # Show the lines in an order that is not already right.
     mixed = list(range(len(lines)))
@@ -247,6 +253,55 @@ def order(concept, diff, goal, code, tests, hint, why, pre="", keep=1):
     back = {old_i: new_i for new_i, old_i in enumerate(mixed)}
     add(concept, "order", diff, f"Put the lines in order. {goal}", hint, why, family, head=head,
         lines=[lines[i] for i in mixed], answer=[back[i] for i in valid[0]], valid=[[back[i] for i in v] for v in valid])
+
+
+TABLES = """
+CREATE TABLE people (id INTEGER, name TEXT, dept TEXT, pay INTEGER);
+INSERT INTO people VALUES (1,'Ana','web',90),(2,'Leo','web',70),(3,'Sam','ops',70),(4,'Mia','ops',50),(5,'Eli',NULL,60);
+CREATE TABLE orders (id INTEGER, person_id INTEGER, total INTEGER);
+INSERT INTO orders VALUES (1,1,20),(2,1,35),(3,3,10),(4,9,15);
+"""
+PEOPLE = "people\nid name dept pay\n1  Ana  web  90\n2  Leo  web  70\n3  Sam  ops  70\n4  Mia  ops  50\n5  Eli  NULL 60"
+ORDERS = "orders\nid person_id total\n1  1         20\n2  1         35\n3  3         10\n4  9         15"
+
+
+def ask(query):
+    """Runs a query on the two small tables and returns its rows."""
+    db = sqlite3.connect(":memory:")
+    db.executescript(TABLES)
+    try:
+        return db.execute(query).fetchall()
+    finally:
+        db.close()
+
+
+def sql(concept, diff, query, hint, why, slips=(), wrong=(), tables=(PEOPLE, ORDERS), rows=False):
+    """What does this query return? The answer and the wrong options come from a real database."""
+    query, family = query.strip("\n"), new_family(concept)
+
+    def result(text):
+        got = ask(text)
+        return str(len(got)) if rows else ", ".join(" ".join("NULL" if v is None else f"{v:g}" if isinstance(v, float) else str(v) for v in r) for r in got) or "No rows"
+    answer = result(query)
+    bad = []
+    for a, b in slips:
+        assert a in query, (family, a)
+        bad.append(result(query.replace(a, b)))
+    options, right = choose(answer, [*bad, *wrong], family)
+    add(concept, "output", diff, "How many rows does this return?" if rows else "What does this return?", hint, why, family,
+        code=query, options=options, answer=[right], figure="\n\n".join(tables))
+
+
+def sql_order(concept, diff, goal, query, hint, why):
+    """Put the clauses in order. Every order is run, and those that give the same rows are accepted."""
+    head, *lines = query.strip("\n").split("\n")
+    family = new_family(concept)
+    want, valid = ask(query), []
+    for p in itertools.permutations(range(len(lines))):
+        with contextlib.suppress(sqlite3.Error):
+            if ask("\n".join([head, *(lines[i] for i in p)])) == want:
+                valid.append(list(p))
+    put(concept, diff, goal, hint, why, family, head, lines, valid)
 
 
 def report(make):
@@ -259,4 +314,4 @@ def report(make):
     return wrapped
 
 
-out, mc, bigo, bug, order = map(report, (out, mc, bigo, bug, order))
+out, mc, bigo, bug, order, sql, sql_order = map(report, (out, mc, bigo, bug, order, sql, sql_order))
