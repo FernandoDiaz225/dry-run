@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { LEVELS, unitName } from '../bank'
 import type { Level } from '../bank/schema'
 import { clock } from '../round'
-import { focusDone, isOpen, useApp } from '../store'
+import { focusDone, gotOnce, isOpen, passed, useApp } from '../store'
 import { T } from '../strings'
 import { Cells, Icon, Segments, Sheet } from '../ui'
 
@@ -13,8 +13,8 @@ export function Home() {
   const units = LEVELS.filter((l) => l.track === s.track)
   const played = (l: Level) => s.rounds[l.number] ?? 0
   const upNext = s.track === 'course'
-    // The furthest open unit. With every unit open, the first one without two good rounds.
-    ? units.find((l) => isOpen(s, l.number) && (s.goodRounds[l.number] ?? 0) < 2) ?? units.at(-1)!
+    // The furthest open unit. With every unit open, the first one not passed yet.
+    ? units.find((l) => isOpen(s, l.number) && !passed(s, l.number)) ?? units.at(-1)!
     // Interview sets take turns, so the topics stay mixed.
     : units.reduce((a, b) => (played(b) < played(a) ? b : a))
   return (
@@ -57,7 +57,7 @@ export function Home() {
       <footer>{T.footer}</footer>
       {shown && (
         <Sheet title={`${shown.unit}: ${shown.title}`} onClose={() => setShown(null)}>
-          {!isOpen(s, shown.number) && <p>{T.unlockHow(LEVELS[shown.number - 2]!.unit)} {T.unlockCount(s.goodRounds[shown.number - 1] ?? 0)}</p>}
+          {!isOpen(s, shown.number) && <p>{T.unlockHow(LEVELS[shown.number - 2]!.unit)} {T.unlockCount(Math.min(2, s.goodRounds[shown.number - 1] ?? 0), gotOnce(s, shown.number - 1), Object.keys(LEVELS[shown.number - 2]!.concepts).length)}</p>}
           {isOpen(s, shown.number) && (r
             ? <button className="main" onClick={() => { setShown(null); act({ do: 'resume' }) }}>{T.resume}</button>
             : <button className="main" onClick={() => { setShown(null); start(shown.number) }}>{T.startRound}</button>)}

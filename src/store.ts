@@ -108,8 +108,14 @@ export function reduce(s: State, a: Action): State {
   }
 }
 
+/** Concepts of a unit answered right at least once with no hint. Once earned it stays, so a unit never locks again. */
+export const gotOnce = (s: State, level: number) => Object.keys(LEVELS[level - 1]!.concepts).filter((c) => s.concepts[`${level}/${c}`]?.some((a) => a.s === 2)).length
+
+/** Two rounds of 10 or more, and no concept left that was never right. Bigger units therefore take longer. */
+export const passed = (s: State, level: number) => (s.goodRounds[level] ?? 0) >= 2 && gotOnce(s, level) === Object.keys(LEVELS[level - 1]!.concepts).length
+
 /** Interview sets are always open. Course units open one after another. */
-export const isOpen = (s: State, level: number) => level === 1 || LEVELS[level - 1]?.track === 'interview' || s.settings.unlockAll || (s.goodRounds[level - 1] ?? 0) >= 2
+export const isOpen = (s: State, level: number) => level === 1 || LEVELS[level - 1]?.track === 'interview' || s.settings.unlockAll || passed(s, level - 1)
 
 export const focusDone = (s: State) => s.settings.pomodoro > 0 && s.focus.ms >= s.settings.pomodoro * 60_000
 

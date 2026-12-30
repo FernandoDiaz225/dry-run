@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BANK, LEVELS as UNITS } from '../src/bank'
 import type { Question } from '../src/bank/schema'
 import { type Attempt, type History, beats, clock, conceptStatus, fold, keyOf, REVIEW, dueAt, newRound, pickConcepts, pickQuestion, reviewOrder, scoreAnswer, toPractice } from '../src/round'
-import { INITIAL, type State, focusDone, isOpen, reduce, repair } from '../src/store'
+import { INITIAL, type State, focusDone, gotOnce, isOpen, reduce, repair } from '../src/store'
 
 const LEVELS = UNITS.map((l) => l.number)
 const attempts = (...list: [number, number][]) => list.map(([s, r]) => ({ s, r }) as Attempt)
@@ -114,11 +114,19 @@ describe('a round', () => {
     expect(s.best[1]!.score).toBe(12)
     expect(play(s, 3).best[1]!.score).toBe(12)
   })
-  it('opens the next level after two rounds of 10 or more', () => {
-    const once = play(INITIAL, 2)
-    expect(isOpen(once, 2)).toBe(false)
-    expect(isOpen(play(once, 3), 2)).toBe(false)
-    expect(isOpen(play(once, 2), 2)).toBe(true)
+  it('opens the next unit after two good rounds with every concept right once', () => {
+    const twice = play(play(INITIAL, 0), 0)
+    expect(isOpen(play(INITIAL, 0), 2)).toBe(false)
+    expect(isOpen(twice, 2)).toBe(true)
+    // It stays open after a bad round.
+    expect(isOpen(play(twice, 7), 2)).toBe(true)
+  })
+  it('stays locked while a concept was never right, however good the scores', () => {
+    const s = play(play(INITIAL, 1), 1)
+    expect(s.goodRounds[1]).toBe(2)
+    expect(gotOnce(s, 1)).toBeLessThan(14)
+    expect(isOpen(s, 2)).toBe(false)
+    expect(isOpen(play(play(s, 0), 0), 2)).toBe(true)
   })
   it('masters a whole level with enough clean rounds, then keeps working', () => {
     let s = INITIAL

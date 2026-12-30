@@ -78,7 +78,7 @@ export function groupByConcept(bank: readonly Question[]) {
  *   Later rounds of Level 1: 5 core and 2 flex.
  *   Later rounds from Level 2 on: 4 core, 2 flex from any open level, 1 mastered concept from an earlier level.
  * Core: untested, then concepts one clean score away, then whatever was seen longest ago.
- * Flex: concepts last scored 0 or 1, oldest miss first. Empty flex and review places go to core.
+ * Flex: concepts last scored 0 or 1, this level's own first, then oldest miss first. Empty flex and review places go to core.
  */
 export function pickConcepts(bank: readonly Question[], level: number, openLevels: readonly number[], h: History, random = Math.random): string[] {
   const all = shuffle([...groupByConcept(bank).keys()], random)
@@ -100,7 +100,7 @@ export function pickConcepts(bank: readonly Question[], level: number, openLevel
   if (h.rounds[level]) {
     const flexLevels = level === 1 ? [1] : openLevels
     // Take flex and review first, so core cannot use up a concept they need.
-    take(all.filter((key) => flexLevels.includes(levelOf(key)) && status(key) === 'needsWork').sort(oldestFirst), 2)
+    take(all.filter((key) => flexLevels.includes(levelOf(key)) && status(key) === 'needsWork').sort((a, b) => Number(levelOf(b) === level) - Number(levelOf(a) === level) || oldestFirst(a, b)), 2)
     if (level > 1) take(all.filter((key) => levelOf(key) < level && status(key) === 'mastered').sort(oldestFirst), 1)
   }
   take(core, ROUND_QUESTIONS - chosen.length)
