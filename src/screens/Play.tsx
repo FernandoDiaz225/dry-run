@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react'
-import { LEVELS, unitName } from '../bank'
+import { LEVELS, unitBefore, unitName } from '../bank'
 import type { Level } from '../bank/schema'
 import { clock } from '../round'
 import { focusDone, gotOnce, isOpen, passed, useApp } from '../store'
 import { T } from '../strings'
 import { Cells, Icon, Segments, Sheet } from '../ui'
+import { ConceptRows } from './Lesson'
 
 export function Home() {
   const { s, act, toast, start } = useApp()
   const [shown, setShown] = useState<Level | null>(null)
   const r = s.round
   const units = LEVELS.filter((l) => l.track === s.track)
+  const zero = units.filter((l) => l.unit.startsWith('Unit 0.'))
+  const before = shown && unitBefore(shown.number)
   const played = (l: Level) => s.rounds[l.number] ?? 0
   const upNext = s.track === 'course'
     // The furthest open unit. With every unit open, the first one not passed yet.
@@ -39,30 +42,35 @@ export function Home() {
         )}
       </section>
       <div className="gap"><Segments label={T.units} value={s.track} options={[['course', T.course], ['interview', T.interview]]} onPick={(track) => act({ do: 'track', track })} /></div>
+      {(s.track === 'course' ? [[T.fromZero, zero], [T.withCourse, units.filter((l) => !zero.includes(l))]] as const : [['', units]] as const).map(([title, group]) => (
+      <section key={title}>
+      {title && <h2>{title}</h2>}
       <ul className="rows">
-        {units.map((l) => {
+        {group.map((l) => {
           const open = isOpen(s, l.number)
           const best = s.best[l.number]
           return (
             <li key={l.number}>
               <button className="row" onClick={() => setShown(l)}>
-                <span className={open ? 'tile open' : 'tile'}>{l.unit.split(' ')[1]}</span>
+                <span className={`tile ${open ? 'open' : ''} ${l.unit.includes('.') ? 'small' : ''}`}>{l.unit.split(' ')[1]}</span>
                 <span className="grow">{l.title}<small>{best ? T.best(best.score, clock(best.ms)) : open ? T.notPlayed : T.locked}</small></span>
-                <Icon name={open ? 'next' : 'lock'} />
+                <Icon name={!open ? 'lock' : passed(s, l.number) ? 'check' : 'next'} />
               </button>
             </li>
           )
         })}
       </ul>
+      </section>
+      ))}
       <footer>{T.footer}</footer>
       {shown && (
         <Sheet title={`${shown.unit}: ${shown.title}`} onClose={() => setShown(null)}>
-          {!isOpen(s, shown.number) && <p>{T.unlockHow(LEVELS[shown.number - 2]!.unit)} {T.unlockCount(Math.min(2, s.goodRounds[shown.number - 1] ?? 0), gotOnce(s, shown.number - 1), Object.keys(LEVELS[shown.number - 2]!.concepts).length)}</p>}
+          {before && !isOpen(s, shown.number) && <p>{T.unlockHow(before.unit)} {T.unlockCount(Math.min(2, s.goodRounds[before.number] ?? 0), gotOnce(s, before.number), Object.keys(before.concepts).length)}</p>}
           {isOpen(s, shown.number) && (r
             ? <button className="main" onClick={() => { setShown(null); act({ do: 'resume' }) }}>{T.resume}</button>
             : <button className="main" onClick={() => { setShown(null); start(shown.number) }}>{T.startRound}</button>)}
           <h3>{T.unitHolds}</h3>
-          <ul className="plain">{Object.entries(shown.concepts).map(([id, name]) => <li key={id}>{name}</li>)}</ul>
+          <ConceptRows level={shown} />
         </Sheet>
       )}
     </>

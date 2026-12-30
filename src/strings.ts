@@ -10,7 +10,7 @@ export const T = {
   leftOff: 'Where you left off',
   questionOf: (n: number, total: number) => `Question ${n} of ${total}`,
   resume: 'Resume', discard: 'Discard round', discarded: 'Round discarded',
-  units: 'Units', course: 'Course', interview: 'Interview',
+  units: 'Units', course: 'Course', fromZero: 'From zero', withCourse: 'With the course', interview: 'Interview',
   best: (score: number, time: string) => `Best ${score} of 14 in ${time}`,
   notPlayed: 'Not played yet', locked: 'Locked',
   unlockHow: (unit: string) => `To open this one, score 10 or more in two ${unit} rounds and get every ${unit} concept right once with no hint.`,
@@ -18,6 +18,9 @@ export const T = {
   unitHolds: 'What it covers',
 
   pause: 'Pause', paused: 'Paused', pausedText: 'The clock is stopped. Your answers are saved.',
+  newIdea: 'New idea', tryIt: 'Try it', example: 'Example', prints: 'It prints', theIdea: 'The idea behind it',
+  readLesson: 'Read the lesson', lessonFree: 'Costs no points.',
+  notYet: 'Not that one.', oneMore: 'Look again. You have one more try, for 1 point.',
   showHint: 'Show hint', hintCost: 'A right answer is then worth 1 point, not 2.', hint: 'Hint',
   pickFirst: 'Pick an answer', pickLine: 'Tap the wrong line', pickOrder: 'Use every line',
   check: 'Check answer', next: 'Next question', finish: 'See results',

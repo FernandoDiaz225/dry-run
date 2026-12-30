@@ -4,8 +4,8 @@ const text = z.string().trim().min(1)
 const position = z.int().min(0)
 
 const common = {
-  /** "u3-stack-1b": unit 3 (or "i3" for interview set 3), concept "stack", first template, second version. */
-  id: z.string().regex(/^[ui]\d+-[a-z]+-\d+[a-h]$/),
+  /** "u3-stack-1b": unit 3 ("u3.1" for unit 3.1, "i3" for interview set 3), concept "stack", first template, second version. */
+  id: z.string().regex(/^[ui]\d+(\.\d+)?-[a-z]+-\d+[a-h]$/),
   /** Versions of the same question with other numbers share a family. */
   family: text,
   level: z.int().min(1),
@@ -49,10 +49,21 @@ export const questionSchema = z.discriminatedUnion('kind', [
   if (q.kind === 'order' && !q.valid.some((v) => sameOrder(v, q.answer))) fail('valid', 'The shown order must be one of the right ones')
 })
 
-const levelSchema = z.strictObject({ number: z.int(), track: z.enum(['course', 'interview']), title: text, unit: text, concepts: z.record(z.string(), text) })
+const lessonSchema = z.strictObject({
+  text, code: text.optional(),
+  /** What the example prints. */
+  prints: text.optional(),
+  figure: z.string().optional(),
+})
+const levelSchema = z.strictObject({
+  /** Saved progress uses this number, so it never changes. The order of the course is the order in the file. */
+  number: z.int().min(1), track: z.enum(['course', 'interview']), title: text, unit: text,
+  concepts: z.record(z.string(), text), lessons: z.record(z.string(), lessonSchema),
+})
 
 export type Question = z.infer<typeof questionSchema>
 export type Level = z.infer<typeof levelSchema>
+export type Lesson = z.infer<typeof lessonSchema>
 
 export const sameOrder = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((x, i) => x === b[i])
 
@@ -62,11 +73,13 @@ export function parseBank(file: unknown): { levels: Level[]; questions: Question
   if (!result.success) throw new Error(`bank.json is not valid:\n${z.prettifyError(result.error)}`)
   const { levels, questions } = result.data
   if (new Set(questions.map((q) => q.id)).size !== questions.length) throw new Error('Two questions share an id')
-  levels.forEach((l, i) => {
-    if (l.number !== i + 1) throw new Error('Levels must be numbered in order')
+  const byNumber = new Map(levels.map((l) => [l.number, l]))
+  if (byNumber.size !== levels.length) throw new Error('Two levels share a number')
+  levels.forEach((l) => {
+    for (const c of Object.keys(l.lessons)) if (!Object.hasOwn(l.concepts, c)) throw new Error(`${l.unit} has a lesson for "${c}", which is not a concept`)
     for (const c of Object.keys(l.concepts)) if (!questions.some((q) => q.level === l.number && q.concept === c)) throw new Error(`${l.unit} has no question for "${c}"`)
   })
-  const lost = questions.find((q) => !Object.hasOwn(levels[q.level - 1]?.concepts ?? {}, q.concept))
+  const lost = questions.find((q) => !Object.hasOwn(byNumber.get(q.level)?.concepts ?? {}, q.concept))
   if (lost) throw new Error(`${lost.id} has an unknown concept`)
   return { levels, questions }
 }

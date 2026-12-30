@@ -43,7 +43,7 @@ test('a second phone picks up the first one, and both stay in step', async ({ br
   await main(b, 'Use this code').click()
   await expect(b.getByText('Synced with your other device')).toBeVisible()
   await main(b, 'Close').last().click()
-  expect(await tested(b)).toBe(7)
+  expect(await tested(b)).toBe(6)
 
   // The second phone plays offline, then comes back.
   await b.context().setOffline(true)
@@ -56,8 +56,9 @@ test('a second phone picks up the first one, and both stay in step', async ({ br
   await main(a, 'Sync now').click()
   await expect(a.getByText(/^Saved online/).last()).toBeVisible()
   await closeAll(a)
-  // Unit 1 has 14 concepts and new ones come first, so the second round adds at least 5.
-  await expect.poll(() => tested(a)).toBeGreaterThanOrEqual(12)
+  // Each phone played one round. Only together do they open the next unit.
+  await main(a, 'Play').click()
+  await expect(a.getByText('Up next is Unit 0.2')).toBeVisible()
 })
 
 test('the API protects and checks what it saves', async ({ request }) => {

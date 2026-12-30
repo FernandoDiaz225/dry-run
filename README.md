@@ -1,11 +1,14 @@
 # Dry Run
 
-A phone game for learning to read code. I built it to study for CodePath's TIP102 (data structures and algorithms in Python) away from the keyboard. A dry run means working through code by hand, line by line.
+A phone game for learning to read code, from never having seen any to interview questions. I built it to study for CodePath's TIP102 (data structures and algorithms in Python) away from the keyboard. A dry run means working through code by hand, line by line.
 
-![Home, a question, the result and the break](docs/screens.png)
+![Home, a lesson, a second try and the result](docs/screens.png)
 
 ## What it does
 
+- **Starts from zero.** The first 15 units assume nothing: what a program is, numbers, variables, loops, functions, reading errors, how Python works and what a paradigm is. 16 more units sit between the course units, so nothing shows up unexplained.
+- **Explains, then asks.** Each course concept has a short lesson with an example, shown before its first question and free to read again.
+- **Trial and error.** After a wrong answer you get the hint and one more try, for half the points.
 - **Rounds of 7 questions, no typing.** Say what the code prints, tap the wrong line, put lines in order, name the pattern or the Big O.
 - **Pomodoro.** Rounds fill 20 minutes of focus, then the app offers a 5 minute break. It never cuts a round short.
 - **Picks what you need next.** Each round mixes new concepts, ones you missed (oldest first) and a review of something you know. A concept is mastered after two clean rounds, and a miss takes that away.
@@ -13,9 +16,9 @@ A phone game for learning to read code. I built it to study for CodePath's TIP10
 - **Shows the work.** Loop questions come with a trace table of every variable.
 - **Works offline and syncs without accounts.** A private code links devices, and nothing is lost when both were used offline.
 
-675 questions from 471 templates.
+1,229 questions from 837 templates.
 
-- **Course:** 12 units, from Python basics to dynamic programming.
+- **Course:** 43 units, from the first print to dynamic programming.
 - **Interview:** 9 sets: Big O, patterns, SQL, OOP and design, networking, operating systems, reading code, system design, and Git, testing, Python and Go.
 
 ### Why it works without writing code
@@ -27,6 +30,7 @@ The app is for a phone, so it uses exercises that do not need a keyboard and hav
 `tools/engine.py` turns short Python templates into questions and checks them:
 
 - **What does this print?** The snippet is run to get the answer. Wrong options come from running versions with a typical mistake, such as starting at 1 instead of 0. The trace table is recorded with `sys.settrace`.
+- **Lessons.** Every example is run to get what it prints.
 - **Find the bug.** The broken code must fail a test, and the fix must pass it.
 - **Put the lines in order.** Every possible order is run, and every order that works is accepted.
 - **SQL.** Queries run on a small SQLite database, and clause order is checked by running every order.
@@ -40,7 +44,7 @@ GitHub Actions runs the engine again on every push and fails if the saved questi
 
 React, TypeScript, Vite, Dexie (IndexedDB), Zod, a Workbox service worker, and a Cloudflare Worker with a D1 (SQLite) database for sync.
 
-- `tools/units_a.py`, `tools/units_b.py` and `tools/interview.py` hold the questions. `src/questions/bank.json` is made from them.
+- `tools/zero.py`, `tools/bridge.py`, `tools/units_a.py`, `tools/units_b.py` and `tools/interview.py` hold the questions, and `tools/lessons.py` the lessons for the older units. `src/questions/bank.json` is made from them.
 - `src/round.ts` picks questions and scores them. Plain functions, tested without a browser.
 - `src/progress.ts` keeps progress as a list of finished rounds and works everything else out from it. Two devices are combined by joining their lists, so the order never matters.
 - `src/sync.ts` and `worker/index.ts` are the two ends of sync. Each save carries the version it started from. If another device saved first, the API answers 409 and the app loads, combines and tries again. The sync code has 100 random bits and is stored only as a SHA-256 hash.

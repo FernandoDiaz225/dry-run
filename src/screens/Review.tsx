@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { BY_ID, conceptName, unitName } from '../bank'
+import { BY_ID, conceptName, lessonOf, unitName } from '../bank'
 import type { Question } from '../bank/schema'
 import { Code } from '../code'
 import { REVIEW, keyOf, reviewOrder } from '../round'
 import { useApp } from '../store'
 import { T } from '../strings'
 import { Icon, Sheet } from '../ui'
+import { LessonText } from './Lesson'
 
 /** Misses to read again, and a round that mixes them with older concepts just before they fade. */
 export function Review() {
@@ -32,7 +33,7 @@ export function Review() {
           <h2>{T.missed}</h2>
           <ul className="rows">
             {missed.map((key) => {
-              const q = BY_ID.get(s.asked[key]!.at(-1)!)
+              const q = BY_ID.get(s.asked[key]![s.concepts[key]!.findLastIndex((a) => a.s < 2)]!)
               return (
                 <li key={key}>
                   <button className="row" disabled={!q} onClick={() => setShown(q!)}>
@@ -60,6 +61,7 @@ function Solved({ q }: { q: Question }) {
       {'options' in q && <p><b>{T.answerIs}</b> {q.options[q.answer[0]!]}</p>}
       {q.kind === 'bug' && <><p><b>{T.wrongLine}</b></p><Code code={q.code.split('\n')[q.answer[0]!]!.trim()} /><p><b>{T.fixedLine}</b></p><Code code={q.fix} /></>}
       <p>{q.explanation}</p>
+      {lessonOf(keyOf(q)) && <><h2>{T.theIdea}</h2><LessonText lesson={lessonOf(keyOf(q))!} /></>}
     </div>
   )
 }

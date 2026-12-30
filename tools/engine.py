@@ -93,7 +93,12 @@ def near(text):
     if isinstance(v, dict):
         keys = list(v)
         return [str(x) for x in ({k: v[k] for k in keys[:-1]}, dict.fromkeys(keys, 1), {k: v[k] for k in keys[1:]}, {k: n for n, k in enumerate(keys)}) if x != v]
+    if isinstance(v, float):
+        return [str(x) for x in (v + 1, round(v), v * 2, v - 0.5, v + 0.5) if str(x) != text]
     v = str(v)
+    if "\n" in v:
+        w = v.split("\n")
+        return ["\n".join(x) for x in (w[::-1], w[:-1], w[1:], [*w, w[-1]], w[1:] + w[:1], w[:1])]
     if "[" in v:
         # Change the numbers and keep the brackets where they are.
         nums = list(re.finditer(r"\d+", v))
@@ -106,8 +111,37 @@ def near(text):
 
 
 def level(title, short, **concepts):
+    """Starts a unit. Saved progress uses the number, so it never changes: 1 to 21 in the order they were first made,
+    and 1000 + 100 * a + b for a unit "a.b", which sits between unit a and the one after it."""
     track = "interview" if short.startswith("Interview") else "course"
-    LEVELS.append({"number": len(LEVELS) + 1, "track": track, "title": title, "unit": short, "concepts": concepts})
+    if "." in short:
+        a, b = map(int, short.split()[1].split("."))
+        number = 1000 + 100 * a + b
+    else:
+        number = sum(lv["number"] < 1000 for lv in LEVELS) + 1
+    LEVELS.append({"number": number, "track": track, "title": title, "unit": short, "concepts": concepts, "lessons": {}})
+
+
+def path(lv):
+    """Where a unit comes: the course in order, with 1.1 after 1, then the interview sets."""
+    return lv["track"] == "interview", [int(x) for x in lv["unit"].split()[1].split(".")]
+
+
+def lesson(concept, text, code=None, pre="", unit=None, figure=None):
+    """A short explanation, shown before the first question on a concept. The example is run to get what it prints."""
+    lv = next(x for x in LEVELS if x["unit"] == unit) if unit else LEVELS[-1]
+    assert concept in lv["concepts"], concept
+    assert concept not in lv["lessons"], f"{concept} has two lessons"
+    assert len(text) <= 330, f"{concept}: lesson too long ({len(text)})"
+    made = {"text": text}
+    if code:
+        code = code.strip("\n")
+        assert len(code.split("\n")) <= 14 and max(map(len, code.split("\n"))) <= MAX_WIDTH, concept
+        made |= {"code": code, "prints": attempt(code, pre)}
+        assert made["prints"], concept
+    if figure:
+        made["figure"] = figure
+    lv["lessons"][concept] = made
 
 
 def add(concept, kind, diff, question, hint, why, family, **more):
@@ -167,6 +201,17 @@ def out(concept, diff, code, hint, why, variants=({},), slips=(), wrong=(), q="W
             keep = rows if len(rows) <= 9 else rows[:4] + [["…"] * len(rows[0])] + rows[-4:]
             more["trace"] = {"names": watch.split(), "rows": keep}
         add(concept, "output", diff, fill(q, v), hint, fill(why, {**v, "OUT": answer}), family, **more)
+
+
+def err(concept, diff, code, hint, why, wrong, variants=({},), q="What happens when you run this?"):
+    """The code crashes. Running it gives the name of the error."""
+    code, family = code.strip("\n"), new_family(concept)
+    for v in variants:
+        src = fill(code, v)
+        answer = attempt(src)
+        assert answer.endswith("Error"), (family, answer)
+        options, right = choose(answer, [fill(w, v) for w in wrong], family)
+        add(concept, "choice", diff, q, hint, fill(why, v), family, code=src, options=options, answer=[right])
 
 
 def mc(concept, diff, question, answer, wrong, hint, why, code=None, figure=None):
@@ -314,4 +359,4 @@ def report(make):
     return wrapped
 
 
-out, mc, bigo, bug, order, sql, sql_order = map(report, (out, mc, bigo, bug, order, sql, sql_order))
+out, mc, err, bigo, bug, order, sql, sql_order, lesson = map(report, (out, mc, err, bigo, bug, order, sql, sql_order, lesson))

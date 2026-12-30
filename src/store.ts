@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
-import { LEVELS } from './bank'
-import type { Question } from './bank/schema'
+import { BY_ID, lessonOf, levelOf, unitBefore } from './bank'
+import { type Question, sameOrder } from './bank/schema'
 import { type Derived, type Progress, type RoundLog, merge, progressSchema, replay, same } from './progress'
 import { type Best, type Round, type Score, beats, isComplete, isRight, keyOf, scoreAnswer, total } from './round'
 import type { Sync } from './sync'
@@ -40,6 +40,8 @@ export type Action =
   | { do: 'tab'; tab: Tab }
   | { do: 'home' } | { do: 'pause' } | { do: 'resume' } | { do: 'hint' } | { do: 'discard' } | { do: 'erase'; at: number }
   | { do: 'start'; round: Round }
+  /** The lesson on screen was read. */
+  | { do: 'read'; key: string }
   /** Choose an option or a line. */
   | { do: 'pick'; at: number }
   /** Add a line to the end of the order, or take it out again. */
@@ -55,6 +57,14 @@ export type Action =
   | { do: 'restore'; state: State }
 
 export const progressOf = (s: Pick<State, 'log' | 'erasedAt'>): Progress => ({ log: s.log, erasedAt: s.erasedAt })
+
+/** The lesson to show before the current question: only for a concept that was never asked before. */
+export function lessonNow(s: State): string | null {
+  const q = s.round && BY_ID.get(s.round.ids[s.round.index]!)
+  if (!q) return null
+  const key = keyOf(q)
+  return lessonOf(key) && !s.concepts[key] && !s.round!.read?.includes(key) ? key : null
+}
 
 const patch = (s: State, change: Partial<Round>): State => (s.round ? { ...s, round: { ...s.round, ...change } } : s)
 
@@ -73,16 +83,22 @@ export function reduce(s: State, a: Action): State {
       return same(merged, progressOf(s)) ? s : { ...s, ...merged, ...replay(merged.log) }
     }
     case 'start': return { ...s, focus: { ...s.focus, breakUntil: 0 }, tab: 'play', view: 'round', round: a.round, result: null }
-    case 'pick': return r?.checked ? s : patch(s, { picked: [a.at] })
+    case 'read': return patch(s, { read: [...(r?.read ?? []), a.key] })
+    // An option that was already wrong cannot be picked again.
+    case 'pick': return r?.checked || r?.tried?.includes(a.at) ? s : patch(s, { picked: [a.at] })
     case 'place':
       if (!r || r.checked) return s
       return patch(s, { picked: r.picked.includes(a.line) ? r.picked.filter((x) => x !== a.line) : [...r.picked, a.line] })
-    case 'check':
-      if (!r || r.checked || !isComplete(a.question, r.picked)) return s
-      return patch(s, { checked: true, scores: [...r.scores, scoreAnswer(isRight(a.question, r.picked), r.hint)] })
+    case 'check': {
+      if (!r || r.checked || !isComplete(a.question, r.picked) || (r.tried && sameOrder(r.tried, r.picked))) return s
+      const right = isRight(a.question, r.picked)
+      // Trial and error: a first miss shows the hint and leaves one more try.
+      if (!right && !r.tried) return patch(s, { tried: r.picked, picked: a.question.kind === 'order' ? r.picked : [], hint: true })
+      return patch(s, { checked: true, scores: [...r.scores, scoreAnswer(right, r.hint)] })
+    }
     case 'next': {
       if (!r?.checked) return s
-      if (r.index + 1 < r.ids.length) return patch(s, { index: r.index + 1, picked: [], hint: false, checked: false })
+      if (r.index + 1 < r.ids.length) return patch(s, { index: r.index + 1, picked: [], hint: false, tried: undefined, checked: false })
       const mine: Best = { score: total(r.scores), ms: r.elapsedMs }
       const isBest = beats(mine, s.best[r.level])
       const best = isBest ? mine : s.best[r.level]!
@@ -97,7 +113,7 @@ export function reduce(s: State, a: Action): State {
       if (!r || r.paused) return s
       // Reading the answer is study time too, so the Pomodoro runs on while the round's clock is stopped.
       const focus = { ...s.focus, ms: (a.at - s.focus.at > STALE_MS ? 0 : s.focus.ms) + a.ms, at: a.at }
-      return patch({ ...s, focus }, r.checked ? {} : { elapsedMs: r.elapsedMs + a.ms })
+      return patch({ ...s, focus }, r.checked || lessonNow(s) ? {} : { elapsedMs: r.elapsedMs + a.ms })
     }
     case 'track': return { ...s, track: a.track }
     // until 0 skips or ends the break.
@@ -109,13 +125,16 @@ export function reduce(s: State, a: Action): State {
 }
 
 /** Concepts of a unit answered right at least once with no hint. Once earned it stays, so a unit never locks again. */
-export const gotOnce = (s: State, level: number) => Object.keys(LEVELS[level - 1]!.concepts).filter((c) => s.concepts[`${level}/${c}`]?.some((a) => a.s === 2)).length
+export const gotOnce = (s: State, level: number) => Object.keys(levelOf(level)!.concepts).filter((c) => s.concepts[`${level}/${c}`]?.some((a) => a.s === 2)).length
 
 /** Two rounds of 10 or more, and no concept left that was never right. Bigger units therefore take longer. */
-export const passed = (s: State, level: number) => (s.goodRounds[level] ?? 0) >= 2 && gotOnce(s, level) === Object.keys(LEVELS[level - 1]!.concepts).length
+export const passed = (s: State, level: number) => (s.goodRounds[level] ?? 0) >= 2 && gotOnce(s, level) === Object.keys(levelOf(level)!.concepts).length
 
-/** Interview sets are always open. Course units open one after another. */
-export const isOpen = (s: State, level: number) => level === 1 || LEVELS[level - 1]?.track === 'interview' || s.settings.unlockAll || passed(s, level - 1)
+/** Interview sets are always open. Course units open one after another. One that was played stays open, also if new units were added before it. */
+export function isOpen(s: State, level: number) {
+  const before = unitBefore(level)
+  return !before || levelOf(level)?.track === 'interview' || s.settings.unlockAll || !!s.rounds[level] || passed(s, before.number)
+}
 
 export const focusDone = (s: State) => s.settings.pomodoro > 0 && s.focus.ms >= s.settings.pomodoro * 60_000
 

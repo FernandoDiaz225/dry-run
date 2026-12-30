@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { LEVELS } from '../bank'
+import { LEVELS, lessonOf } from '../bank'
 import { type Status, conceptStatus, fold } from '../round'
 import { useApp } from '../store'
 import { T } from '../strings'
 import { Icon, Sheet } from '../ui'
+import { LessonText } from './Lesson'
 
 const INFO: Record<Status, [string, string]> = {
   untested: [T.untested, T.statusUntested], needsWork: [T.needsWork, T.statusNeedsWork],
@@ -13,7 +14,7 @@ const FILTERS = ['all', 'needsWork', 'oneClean', 'mastered', 'untested'] as cons
 
 export function Progress() {
   const { s, act } = useApp()
-  const [shown, setShown] = useState<{ name: string; level: string; status: Status } | null>(null)
+  const [shown, setShown] = useState<{ key: string; name: string; level: string; status: Status } | null>(null)
   const all = LEVELS.flatMap((l) => Object.entries(l.concepts).map(([id, name]) => ({
     key: `${l.number}/${id}`, level: l.number, name, status: conceptStatus(s.concepts[`${l.number}/${id}`]),
   })))
@@ -42,7 +43,7 @@ export function Progress() {
             <ul className="rows">
               {mine.map((c) => (
                 <li key={c.key}>
-                  <button className="row" onClick={() => setShown({ name: c.name, level: `${l.unit}: ${l.title}`, status: c.status })}>
+                  <button className="row" onClick={() => setShown({ key: c.key, name: c.name, level: `${l.unit}: ${l.title}`, status: c.status })}>
                     <span className="grow">{c.name}</span><span className={`status ${c.status}`}>{INFO[c.status][0]}</span>
                   </button>
                 </li>
@@ -51,7 +52,7 @@ export function Progress() {
           </section>
         )
       })}
-      {shown && <Sheet title={shown.name} onClose={() => setShown(null)}><p>{INFO[shown.status][1]}</p><p className="meta">{shown.level}</p></Sheet>}
+      {shown && <Sheet title={shown.name} onClose={() => setShown(null)}><p>{INFO[shown.status][1]}</p><p className="meta">{shown.level}</p>{lessonOf(shown.key) && <LessonText lesson={lessonOf(shown.key)!} />}</Sheet>}
     </>
   )
 }

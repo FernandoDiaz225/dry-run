@@ -1,11 +1,12 @@
-import { type ReactNode, useEffect, useRef } from 'react'
-import { BY_ID, conceptName, unitName } from '../bank'
-import type { Question } from '../bank/schema'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { BY_ID, conceptName, lessonOf, unitName } from '../bank'
+import { type Question, sameOrder } from '../bank/schema'
 import { Code, Line, columns } from '../code'
 import { REVIEW, type Round, clock, isComplete, isRight, keyOf, total } from '../round'
-import { BREAK_MS, type Result, focusDone, useApp } from '../store'
+import { BREAK_MS, type Result, focusDone, lessonNow, useApp } from '../store'
 import { T } from '../strings'
 import { Cells, Icon } from '../ui'
+import { LessonSheet, LessonText } from './Lesson'
 
 export function RoundScreen() {
   const { s, act } = useApp()
@@ -14,10 +15,15 @@ export function RoundScreen() {
   const body = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const result = useRef<HTMLDivElement>(null)
-  const ready = isComplete(q, r.picked)
+  const [help, setHelp] = useState(false)
+  const again = useRef<HTMLParagraphElement>(null)
+  const teach = lessonNow(s)
+  // Checking the same wrong order twice would waste the second try.
+  const ready = isComplete(q, r.picked) && !(r.tried && sameOrder(r.tried, r.picked))
   const last = r.index + 1 === r.ids.length
 
-  useEffect(() => { body.current?.scrollTo(0, 0); heading.current?.focus({ preventScroll: true }) }, [r.index])
+  useEffect(() => { body.current?.scrollTo(0, 0); heading.current?.focus({ preventScroll: true }) }, [r.index, teach])
+  useEffect(() => { if (r.tried && !r.checked) again.current?.scrollIntoView({ block: 'center' }) }, [r.tried, r.checked])
   useEffect(() => {
     if (!r.checked) return
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -38,6 +44,15 @@ export function RoundScreen() {
           <div className="round-body center"><h2>{T.paused}</h2><p>{T.pausedText}</p></div>
           <div className="actions"><button className="main" onClick={() => act({ do: 'resume' })}>{T.resume}</button></div>
         </>
+      ) : teach ? (
+        <>
+          <div className="round-body" ref={body}>
+            <p className="meta">{T.newIdea}</p>
+            <h1 ref={heading} tabIndex={-1}>{conceptName(teach)}</h1>
+            <LessonText lesson={lessonOf(teach)!} />
+          </div>
+          <div className="actions"><button className="main" onClick={() => act({ do: 'read', key: teach })}>{T.tryIt}</button></div>
+        </>
       ) : (
         <>
           <div className="round-body" ref={body}>
@@ -45,10 +60,13 @@ export function RoundScreen() {
             <h1 ref={heading} tabIndex={-1}>{q.question}</h1>
             {q.figure && <pre className="python figure">{q.figure}</pre>}
             {q.kind === 'bug' ? <BugLines q={q} r={r} /> : q.kind === 'order' ? <OrderLines q={q} r={r} /> : <Options q={q} r={r} />}
+            {r.tried && !r.checked && <p className="again" role="alert" ref={again}><b>{T.notYet}</b> {T.oneMore}</p>}
             {r.hint && <p className="hint"><b>{T.hint}</b> {q.hint}</p>}
             {!r.hint && !r.checked && (
               <button className="row" onClick={() => act({ do: 'hint' })}><span className="grow">{T.showHint}<small>{T.hintCost}</small></span><Icon name="next" /></button>
             )}
+            {lessonOf(keyOf(q)) && <button className="row" onClick={() => setHelp(true)}><span className="grow">{T.readLesson}<small>{T.lessonFree}</small></span><Icon name="next" /></button>}
+            {help && <LessonSheet of={keyOf(q)} onClose={() => setHelp(false)} />}
             <div aria-live="polite" ref={result}>{r.checked && <Answer q={q} r={r} />}</div>
           </div>
           <div className="actions">
@@ -69,7 +87,7 @@ const Mark = ({ mark }: { mark: string }) => (
 )
 const markOf = (r: Round, i: number, answer: number) => {
   const mine = r.picked.includes(i)
-  return !r.checked ? (mine ? 'picked' : '') : i === answer ? 'good' : mine ? 'miss' : ''
+  return !r.checked ? (mine ? 'picked' : r.tried?.includes(i) ? 'miss' : '') : i === answer ? 'good' : mine ? 'miss' : ''
 }
 
 function Options({ q, r }: Of<'output' | 'choice'>) {
@@ -81,7 +99,7 @@ function Options({ q, r }: Of<'output' | 'choice'>) {
         {r.optionOrder[r.index]!.map((i) => {
           const mark = markOf(r, i, q.answer[0]!)
           return (
-            <button key={i} className={mark} aria-pressed={r.picked.includes(i)} disabled={r.checked} onClick={() => act({ do: 'pick', at: i })}>
+            <button key={i} className={mark} aria-pressed={r.picked.includes(i)} disabled={r.checked || r.tried?.includes(i)} onClick={() => act({ do: 'pick', at: i })}>
               <span className={q.kind === 'output' ? 'grow mono' : 'grow'}>{q.options[i]}</span><Mark mark={mark} />
             </button>
           )
@@ -99,7 +117,7 @@ function BugLines({ q, r }: Of<'bug'>) {
       {lines.map((line, i) => {
         const mark = markOf(r, i, q.answer[0]!)
         return line.trim()
-          ? <button key={i} className={mark} aria-pressed={r.picked.includes(i)} disabled={r.checked} onClick={() => act({ do: 'pick', at: i })}><span className="grow"><Line text={line} /></span><Mark mark={mark} /></button>
+          ? <button key={i} className={mark} aria-pressed={r.picked.includes(i)} disabled={r.checked || r.tried?.includes(i)} onClick={() => act({ do: 'pick', at: i })}><span className="grow"><Line text={line} /></span><Mark mark={mark} /></button>
           : <br key={i} />
       })}
     </div>

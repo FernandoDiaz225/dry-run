@@ -7,8 +7,27 @@ import file from '../src/questions/bank.json'
 const copy = () => structuredClone(file) as { levels: unknown[]; questions: Record<string, unknown>[] }
 
 describe('the questions', () => {
-  it('cover at least 7 concepts in every unit, so a round is always possible', () => {
-    for (const l of LEVELS) expect(new Set(BANK.filter((q) => q.level === l.number).map((q) => q.concept)).size).toBeGreaterThanOrEqual(7)
+  it('fill two different rounds in every unit, with at least 2 on each concept', () => {
+    for (const l of LEVELS) {
+      const mine = BANK.filter((q) => q.level === l.number)
+      expect(mine.length, l.unit).toBeGreaterThanOrEqual(12)
+      for (const c of Object.keys(l.concepts)) expect(mine.filter((q) => q.concept === c).length, `${l.unit} ${c}`).toBeGreaterThanOrEqual(l.track === 'course' ? 2 : 1)
+    }
+  })
+  it('have a lesson for every concept of the course, short enough for a phone', () => {
+    for (const l of LEVELS) if (l.track === 'course') {
+      expect(Object.keys(l.lessons).sort(), l.unit).toEqual(Object.keys(l.concepts).sort())
+      for (const x of Object.values(l.lessons)) expect(x.text.length).toBeLessThanOrEqual(330)
+    }
+  })
+  it('follow the course: 0.1 comes first, and 1.1 sits between 1 and 2', () => {
+    const units = LEVELS.filter((l) => l.track === 'course').map((l) => l.unit.split(' ')[1]!.split('.').map(Number))
+    expect(units).toEqual(units.toSorted((a, b) => a[0]! - b[0]! || (a[1] ?? 0) - (b[1] ?? 0)))
+    expect(units[0]).toEqual([0, 1])
+  })
+  it('keep the numbers that saved progress uses', () => {
+    const number = (unit: string) => LEVELS.find((l) => l.unit === unit)!.number
+    expect([number('Unit 1'), number('Unit 12'), number('Interview 1'), number('Interview 9')]).toEqual([1, 12, 13, 21])
   })
   it('accept their own answers and nothing else', () => {
     for (const q of BANK) {

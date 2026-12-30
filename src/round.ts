@@ -19,6 +19,10 @@ export interface Round {
   /** The option or line tapped, or for "put in order" every line so far. */
   picked: number[]
   hint: boolean
+  /** The first answer, when it was wrong. There is one more try, for 1 point. */
+  tried?: number[] | undefined
+  /** Lessons read in this round, as "level/concept". */
+  read?: string[]
   checked: boolean
   scores: Score[]
   elapsedMs: number
@@ -58,11 +62,11 @@ export const total = (scores: readonly number[]) => scores.reduce((n, s) => n + 
 /** Higher score wins. Ties go to the faster time. */
 export const beats = (a: Best, b: Best | undefined) => !b || a.score > b.score || (a.score === b.score && a.ms < b.ms)
 
-/** Mastered after a 2 in two different rounds. Any score below 2 starts the count over. */
+/** Mastered after two clean rounds, where every answer on the concept scored 2. Any lower score starts the count over. */
 export function conceptStatus(attempts: readonly Attempt[] = []): Status {
   if (!attempts.length) return 'untested'
-  const lastMiss = attempts.findLastIndex((a) => a.s < 2)
-  const cleanRounds = new Set(attempts.slice(lastMiss + 1).map((a) => a.r)).size
+  const lastMiss = attempts.findLast((a) => a.s < 2)?.r ?? -1
+  const cleanRounds = new Set(attempts.filter((a) => a.r > lastMiss).map((a) => a.r)).size
   return cleanRounds >= 2 ? 'mastered' : cleanRounds === 1 ? 'oneClean' : 'needsWork'
 }
 
@@ -73,45 +77,57 @@ export function groupByConcept(bank: readonly Question[]) {
 }
 
 /**
- * Picks the 7 concepts for a round.
- *   First round of a level: 7 concepts, untested first.
- *   Later rounds of Level 1: 5 core and 2 flex.
- *   Later rounds from Level 2 on: 4 core, 2 flex from any open level, 1 mastered concept from an earlier level.
- * Core: untested, then concepts one clean score away, then whatever was seen longest ago.
+ * Picks the concepts for a round. In a unit with fewer than 7, some come up twice with different questions.
+ *   First round of a unit: its own concepts, in the order they are taught.
+ *   Later rounds: 2 flex from this unit or earlier ones, 1 mastered concept from an earlier unit, the rest core.
+ * Core: untested in the order they are taught, then concepts one clean score away, then whatever was seen longest ago.
  * Flex: concepts last scored 0 or 1, this level's own first, then oldest miss first. Empty flex and review places go to core.
  */
 export function pickConcepts(bank: readonly Question[], level: number, openLevels: readonly number[], h: History, random = Math.random): string[] {
-  const all = shuffle([...groupByConcept(bank).keys()], random)
+  const groups = groupByConcept(bank)
+  const taught = [...groups.keys()]
+  const all = shuffle(taught, random)
+  // The bank is in the order of the course.
+  const order = [...new Set(bank.map((q) => q.level))]
+  const place = (n: number) => order.indexOf(n)
   const levelOf = (key: string) => Number(key.split('/')[0])
   const status = (key: string) => conceptStatus(h.concepts[key])
   const lastSeen = (key: string) => h.concepts[key]?.at(-1)?.r ?? -1
   const oldestFirst = (a: string, b: string) => lastSeen(a) - lastSeen(b)
   const chosen: string[] = []
-  const take = (from: string[], n: number) => {
-    for (const key of from) if (n > 0 && !chosen.includes(key)) { chosen.push(key); n-- }
+  /** Takes up to n concepts that are in the round fewer than `times` times and still have a question left. */
+  const take = (from: string[], n: number, times = 1) => {
+    for (const key of from) {
+      const already = chosen.filter((k) => k === key).length
+      if (n > 0 && already < Math.min(times, groups.get(key)!.length)) { chosen.push(key); n-- }
+    }
   }
 
   const mine = all.filter((key) => levelOf(key) === level)
   const core = [
-    ...mine.filter((key) => status(key) === 'untested'),
+    ...taught.filter((key) => levelOf(key) === level && status(key) === 'untested'),
     ...mine.filter((key) => status(key) === 'oneClean').sort(oldestFirst),
     ...mine.filter((key) => status(key) === 'mastered' || status(key) === 'needsWork').sort(oldestFirst),
   ]
   if (h.rounds[level]) {
-    const flexLevels = level === 1 ? [1] : openLevels
+    const flexLevels = openLevels.filter((n) => place(n) <= place(level))
     // Take flex and review first, so core cannot use up a concept they need.
     take(all.filter((key) => flexLevels.includes(levelOf(key)) && status(key) === 'needsWork').sort((a, b) => Number(levelOf(b) === level) - Number(levelOf(a) === level) || oldestFirst(a, b)), 2)
-    if (level > 1) take(all.filter((key) => levelOf(key) < level && status(key) === 'mastered').sort(oldestFirst), 1)
+    take(all.filter((key) => place(levelOf(key)) < place(level) && status(key) === 'mastered').sort(oldestFirst), 1)
   }
-  take(core, ROUND_QUESTIONS - chosen.length)
+  for (let times = 1; chosen.length < ROUND_QUESTIONS && times <= ROUND_QUESTIONS; times++) take(core, ROUND_QUESTIONS - chosen.length, times)
   return chosen
 }
 
 /**
  * The next question for a concept. It takes the template asked least, then the version asked least, so the same
- * code with other numbers only comes up once every other template has been used.
+ * code with other numbers only comes up once every other template has been used. The very first one is an easy one.
  */
 export function pickQuestion(questions: readonly Question[], asked: readonly string[] = [], random = Math.random): Question {
+  if (!asked.length) {
+    const easy = Math.min(...questions.map((q) => q.difficulty))
+    questions = questions.filter((q) => q.difficulty === easy)
+  }
   const familyOf = new Map(questions.map((q) => [q.id, q.family]))
   const least = <X>(items: readonly X[], count: (x: X) => number) => {
     const low = Math.min(...items.map(count))
@@ -141,20 +157,30 @@ export function reviewOrder(concepts: History['concepts'], now: number) {
   return { missed, due: rest.filter((key) => dueAt(concepts[key]!) <= now), later: rest.filter((key) => dueAt(concepts[key]!) > now) }
 }
 
-/** Seven questions, easier ones first. A round gets one "put the lines in order" when a concept has one to spare. */
+/** Seven concepts. Early on, when fewer were played, the first ones come up twice. */
+const again = (keys: string[]) => [...keys, ...keys].slice(0, ROUND_QUESTIONS)
+
+/** Seven questions, in the order the concepts are taught. A review starts with the easier ones. A round gets one "put the lines in order" when a concept has one to spare. */
 export function newRound(bank: readonly Question[], level: number, openLevels: readonly number[], h: History, now = Date.now(), random = Math.random): Round {
   const groups = groupByConcept(bank)
   const { missed, due, later } = reviewOrder(h.concepts, now)
   const keys = level === REVIEW
-    ? [...missed, ...due, ...later].filter((key) => groups.has(key)).slice(0, ROUND_QUESTIONS)
+    ? again([...missed, ...due, ...later].filter((key) => groups.has(key)))
     : pickConcepts(bank, level, openLevels, h, random)
-  const picked = shuffle(keys, random).map((key) => pickQuestion(groups.get(key)!, h.asked[key], random))
+  const picked: Question[] = []
+  for (const key of shuffle(keys, random)) {
+    // When a concept comes up twice, what was picked a moment ago counts as asked.
+    const now = picked.filter((q) => keyOf(q) === key)
+    picked.push(pickQuestion(groups.get(key)!.filter((q) => !now.includes(q)), [...(h.asked[key] ?? []), ...now.map((q) => q.id)], random))
+  }
   if (!picked.some((q) => q.kind === 'order')) {
     const fresh = (q: Question) => q.kind === 'order' && !h.asked[keyOf(q)]?.includes(q.id)
     const at = picked.findIndex((q) => groups.get(keyOf(q))!.some(fresh))
     if (at >= 0) picked[at] = groups.get(keyOf(picked[at]!))!.find(fresh)!
   }
-  const chosen = picked.toSorted((a, b) => a.difficulty - b.difficulty)
+  const taught = [...groups.keys()]
+  const spot = (q: Question) => (level === REVIEW ? 0 : taught.indexOf(keyOf(q)))
+  const chosen = picked.toSorted((a, b) => spot(a) - spot(b) || a.difficulty - b.difficulty)
   return {
     level, ids: chosen.map((q) => q.id), optionOrder: chosen.map(() => shuffle([0, 1, 2, 3], random)),
     index: 0, picked: [], hint: false, checked: false, scores: [], elapsedMs: 0, paused: false,

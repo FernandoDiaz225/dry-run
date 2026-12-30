@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { type Page, expect, test } from '@playwright/test'
-import { answer, main, playRound } from './play'
+import { answer, main, playRound, readLesson } from './play'
 
 const { questions, levels } = JSON.parse(readFileSync('src/questions/bank.json', 'utf8')) as { questions: { id: string; level: number; kind: string }[]; levels: { title: string; unit: string; track: string }[] }
 
@@ -31,12 +31,13 @@ test('plays a round, then reviews the misses', async ({ page }) => {
   await expect(page.locator('.round .rows .row')).toHaveCount(2)
   await page.screenshot({ path: 'test-results/result.png' })
   await main(page, 'Progress').click()
-  await expect(page.locator('.status.needsWork')).toHaveCount(2)
-  await expect(page.locator('.status.oneClean')).toHaveCount(5)
+  await expect(page.locator('.status.needsWork').first()).toBeVisible()
+  await expect(page.locator('.status:not(.untested)')).toHaveCount(6)
   await page.screenshot({ path: 'test-results/progress.png' })
   await main(page, 'Review').click()
   const misses = page.locator('.pane[data-on=true] .rows .row')
-  await expect(misses).toHaveCount(2)
+  // Both misses can be on the same concept, because the first unit asks one of its 6 twice.
+  await expect(misses.first()).toBeVisible()
   await page.screenshot({ path: 'test-results/review.png' })
   await misses.first().click()
   await expect(page.locator('dialog .solved')).toBeVisible()
@@ -51,6 +52,7 @@ test('plays a round, then reviews the misses', async ({ page }) => {
 test('after the Pomodoro it offers a break, which counts down', async ({ page }) => {
   await page.clock.install()
   await main(page, 'Start round').click()
+  await readLesson(page)
   await expect(page.getByText('20 min to break')).toBeVisible()
   await page.screenshot({ path: 'test-results/round.png' })
   for (let i = 0; i < 7; i++) {
@@ -82,9 +84,16 @@ test('every kind of question can be answered in every unit', async ({ page }) =>
   for (const l of levels) {
     await main(page, l.track === 'course' ? 'Course' : 'Interview').click()
     if (l.unit === 'Interview 1') await page.screenshot({ path: 'test-results/interview.png' })
-    await page.locator('.pane[data-on=true] .rows .row').filter({ hasText: new RegExp(`^\\d+${l.title.replace(/[?()]/g, '.')}(Not|Best)`) }).click()
+    await page.locator('.pane[data-on=true] .rows .row').filter({ hasText: new RegExp(`^[\\d.]+${l.title.replace(/[?()]/g, '.')}(Not|Best)`) }).click()
     await page.locator('dialog').getByRole('button', { name: 'Start round' }).click()
     for (let n = 0; n < 7; n++) {
+      if (await main(page, 'Try it').isVisible()) {
+        if (!seen.has('lesson')) await page.screenshot({ path: 'test-results/lesson.png' })
+        expect(await smallTaps(page), l.title).toEqual([])
+        expect(await page.locator('.python').evaluateAll((all) => all.filter((x) => x.scrollWidth > x.clientWidth + 1).length), l.title).toBe(0)
+        seen.add('lesson')
+      }
+      await readLesson(page)
       await expect(page.locator('.round .meta').first()).toContainText(`Question ${n + 1} of 7`)
       const q = await answer(page)
       if (!seen.has(q.kind)) await page.screenshot({ path: `test-results/${q.kind}.png` })
@@ -92,7 +101,7 @@ test('every kind of question can be answered in every unit', async ({ page }) =>
       // Code must fit a phone without scrolling sideways.
       expect(await page.locator('.python').evaluateAll((all) => all.filter((x) => x.scrollWidth > x.clientWidth + 1).length), q.id).toBe(0)
       await main(page, 'Check answer').click()
-      await expect(page.locator('.answer h2')).toContainText('Right, 2 points')
+      await expect(page.locator('.answer h2'), q.id).toContainText('Right, 2 points')
       await page.waitForTimeout(500)
       if (!seen.has(q.kind)) await page.screenshot({ path: `test-results/${q.kind}-answer.png` })
       seen.add(q.kind)
@@ -102,11 +111,31 @@ test('every kind of question can be answered in every unit', async ({ page }) =>
     await expect(page.locator('.hero strong'), l.title).toHaveText('14')
     await main(page, 'Back to units').last().click()
   }
+  seen.delete('lesson')
   expect([...seen].sort()).toEqual([...new Set(questions.map((q) => q.kind))].sort())
+})
+
+test('explains first, allows one more try, and can show the lesson again', async ({ page }) => {
+  await main(page, 'Start round').click()
+  await expect(page.getByRole('heading', { name: 'What a program is' })).toBeVisible()
+  await expect(page.getByText('It prints', { exact: true })).toBeVisible()
+  await page.screenshot({ path: 'test-results/first-lesson.png' })
+  await main(page, 'Try it').click()
+  await answer(page, false)
+  await main(page, 'Check answer').click()
+  await expect(page.getByText('You have one more try')).toBeVisible()
+  await page.screenshot({ path: 'test-results/try-again.png' })
+  await page.getByRole('button', { name: /Read the lesson/ }).click()
+  await expect(page.locator('dialog .lesson')).toBeVisible()
+  await main(page, 'Close').click()
+  await answer(page)
+  await main(page, 'Check answer').click()
+  await expect(page.locator('.answer h2')).toContainText('Right, 1 point')
 })
 
 test('a hint costs a point', async ({ page }) => {
   await main(page, 'Start round').click()
+  await readLesson(page)
   await page.getByRole('button', { name: /Show hint/ }).click()
   await answer(page)
   await main(page, 'Check answer').click()
@@ -115,6 +144,7 @@ test('a hint costs a point', async ({ page }) => {
 
 test('comes back paused where it left off after the app closes', async ({ page }) => {
   await main(page, 'Start round').click()
+  await readLesson(page)
   const question = await page.locator('.round h1').textContent()
   await answer(page)
   await answerSaved(page)
@@ -190,5 +220,6 @@ test('works with no internet after the first load', async ({ page, context, brow
   await context.setOffline(true)
   await page.reload()
   await main(page, 'Start round').click()
+  await readLesson(page)
   await expect(page.locator('.round .meta').first()).toContainText('Question 1 of 7')
 })
